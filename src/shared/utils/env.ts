@@ -23,11 +23,11 @@ export function isDockerRuntime(): boolean {
 
 /**
  * Retourne le préfixe de path HA ingress si l'app est servie via HA Supervisor
- * (ex: "/api/hassio_ingress/abc123"), sinon "".
+ * (ex: "/api/hassio_ingress/abc123") ou via hass_ingress (ex: "/api/ingress/bonap"), sinon "".
  * Permet de préfixer les appels API pour qu'ils passent par le proxy nginx de l'addon.
  */
 export function getIngressBasename(): string {
   if (typeof window === "undefined") return ""
-  const match = window.location.pathname.match(/^(\/api\/hassio_ingress\/[^/]+)/)
+  const match = window.location.pathname.match(/^(\/api\/(?:hassio_)?ingress\/[^/]+)/)
   return match ? match[1] : ""
 }

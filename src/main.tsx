@@ -17,8 +17,8 @@ async function init() {
   themeService.apply() // re-appliquer avec les settings synchro depuis le serveur
 
   // Détecte dynamiquement le basename pour supporter HA ingress
-  // (/api/hassio_ingress/<token>/) sans casser l'accès direct (basename = "/")
-  const ingressMatch = window.location.pathname.match(/^(\/api\/hassio_ingress\/[^/]+)/)
+  // (/api/hassio_ingress/<token>/, ou /api/ingress/<panneau>/ via hass_ingress) sans casser l'accès direct (basename = "/")
+  const ingressMatch = window.location.pathname.match(/^(\/api\/(?:hassio_)?ingress\/[^/]+)/)
   const basename = ingressMatch ? ingressMatch[1] : '/'
 
   const root = createRoot(document.getElementById("root")!)
