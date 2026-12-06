@@ -165,7 +165,10 @@ cat >> /tmp/nginx_header.conf << 'NGINXEOF'
         add_header Cache-Control "no-store, no-cache, must-revalidate";
     }
 
+    # index.html ne doit pas rester en cache : il référence les assets hashés de la version
+    # en cours (sinon, après une mise à jour, le navigateur relance l'ancien JS).
     location / {
+        add_header Cache-Control "no-cache" always;
         try_files $uri $uri/ /index.html;
     }
 }
