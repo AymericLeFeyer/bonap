@@ -32,10 +32,10 @@ function ProtectedRoute() {
   return <Outlet />
 }
 
-/** Redirige `/` vers la page d'accueil choisie dans les paramètres. */
+/** Redirige `/` vers la page d'accueil choisie dans les paramètres (le planning sur mobile). */
 function HomeRedirect() {
-  const { resolved } = useHomePage()
-  return <Navigate to={resolved} replace />
+  const { landing } = useHomePage()
+  return <Navigate to={landing} replace />
 }
 
 function App() {

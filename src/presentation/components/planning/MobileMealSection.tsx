@@ -9,6 +9,8 @@ import { CourseLabel, OptionalCourseButtons } from "./CourseControls.tsx"
 import { MealGuests } from "./MealGuests.tsx"
 import { MealBatchBadge } from "./MealBatchBadge.tsx"
 import type { GuestHistory } from "../../../domain/planning/services/GuestHistoryService.ts"
+import type { PortionSize } from "../../../shared/utils/mealText.ts"
+import { PortionSizeControl } from "./PortionSizeControl.tsx"
 
 export interface MobileMealSectionProps {
   /** Repas du créneau, déjà triés entrée → plat → dessert. */
@@ -22,9 +24,16 @@ export interface MobileMealSectionProps {
   selectedMealIds?: Set<number>
   onToggleSelect?: (id: number) => void
   guestHistory?: GuestHistory[]
+  /**
+   * Lecture seule (défaut du planning mobile) : ni ajout, ni drag & drop, ni
+   * menu ; un tap ouvre la recette. Seule la taille de portion reste modifiable.
+   */
+  readOnly?: boolean
+  onMealTap?: (meal: MealieMealPlan) => void
+  onPortionChange?: (meal: MealieMealPlan, portion: PortionSize) => void
 }
 
-export function MobileMealSection({ meals, lastMeals, onAdd, onSelectLeftover, onMealTouchStart, servingsEnabled, selectionMode, selectedMealIds, onToggleSelect, guestHistory = [] }: MobileMealSectionProps) {
+export function MobileMealSection({ meals, lastMeals, onAdd, onSelectLeftover, onMealTouchStart, servingsEnabled, selectionMode, selectedMealIds, onToggleSelect, guestHistory = [], readOnly = false, onMealTap, onPortionChange }: MobileMealSectionProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number } | null>(null)
   const copyBtnRef = useRef<HTMLButtonElement>(null)
@@ -52,13 +61,17 @@ export function MobileMealSection({ meals, lastMeals, onAdd, onSelectLeftover, o
           <div
             key={meal.id}
             data-course={course}
-            onTouchStart={(e) => !selectionMode && onMealTouchStart(meal, e)}
-            onClick={() => selectionMode && onToggleSelect?.(meal.id)}
+            onTouchStart={(e) => !readOnly && !selectionMode && onMealTouchStart(meal, e)}
+            onClick={() => {
+              if (selectionMode) onToggleSelect?.(meal.id)
+              else if (readOnly) onMealTap?.(meal)
+            }}
             className={cn(
               "relative rounded-[var(--radius-lg)]",
               "bg-card border shadow-subtle overflow-hidden",
-              "touch-none select-none",
-              selectionMode ? "cursor-pointer" : "",
+              "select-none",
+              !readOnly && "touch-none",
+              selectionMode || readOnly ? "cursor-pointer" : "",
               isSelected
                 ? "border-primary ring-2 ring-primary ring-offset-1"
                 : "border-border/40",
@@ -109,6 +122,9 @@ export function MobileMealSection({ meals, lastMeals, onAdd, onSelectLeftover, o
                 )
               )}
             </div>
+            {onPortionChange && meal.recipe && (
+              <PortionSizeControl meal={meal} onChange={onPortionChange} className="border-t border-border/40 px-2 py-1" />
+            )}
             <div className="px-2 py-1 empty:hidden">
               <MealBatchBadge meal={meal} compact />
             </div>
@@ -118,6 +134,12 @@ export function MobileMealSection({ meals, lastMeals, onAdd, onSelectLeftover, o
           </div>
         )
       })}
+      {readOnly ? (
+        meals.length === 0 && (
+          <p className="py-3 text-center text-[11px] text-muted-foreground/50">—</p>
+        )
+      ) : (
+      <>
       <div className="flex gap-1.5">
         <button
           type="button"
@@ -195,6 +217,8 @@ export function MobileMealSection({ meals, lastMeals, onAdd, onSelectLeftover, o
         )}
       </div>
       <OptionalCourseButtons onAdd={onAdd} size="md" />
+      </>
+      )}
     </div>
   )
 }

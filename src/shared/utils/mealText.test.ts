@@ -57,3 +57,40 @@ describe("marqueur batch", () => {
     expect(decodeMealText("[b:cave:2026-11-02]x").note).toBe("[b:cave:2026-11-02]x")
   })
 })
+
+describe("taille de portion [p:…]", () => {
+  it("lit petite et grande portion, absent = normale", () => {
+    expect(decodeMealText("[s:4][p:small]note")).toEqual({ servings: 4, course: "plat", portion: "small", note: "note" })
+    expect(decodeMealText("[p:large]").portion).toBe("large")
+    expect(decodeMealText("[s:4]note").portion).toBeUndefined()
+  })
+
+  it("laisse dans la note une valeur inconnue", () => {
+    expect(decodeMealText("[p:huge]x")).toEqual({ servings: undefined, course: "plat", note: "[p:huge]x" })
+  })
+
+  it("n'écrit rien pour une portion normale", () => {
+    expect(encodeMealText({ course: "plat", portion: "normal", note: "" })).toBe("")
+  })
+
+  it("s'écrit après le type et avant batch et invités, aller-retour compris", () => {
+    const parts = {
+      servings: 4,
+      course: "dessert" as const,
+      portion: "large" as const,
+      batch: { location: "freezer" as const, preparedAt: "2026-11-02" },
+      guests: ["Julie"],
+      note: "note",
+    }
+    const text = encodeMealText(parts)
+    expect(text).toBe("[s:4][c:dessert][p:large][b:freezer:2026-11-02][g:Julie]note")
+    expect(decodeMealText(text)).toEqual(parts)
+  })
+
+  it("changer la portion conserve les autres marqueurs", () => {
+    const before = decodeMealText("[s:3][c:entree][b:fridge:2026-12-01][g:Marc]restes")
+    const after = decodeMealText(encodeMealText({ ...before, portion: "small" }))
+    expect(after).toEqual({ ...before, portion: "small" })
+    expect(encodeMealText({ ...after, portion: "normal" })).toBe("[s:3][c:entree][b:fridge:2026-12-01][g:Marc]restes")
+  })
+})

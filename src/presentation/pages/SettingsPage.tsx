@@ -297,7 +297,7 @@ export function SettingsPage() {
           <div>
             <Label>Page d'accueil</Label>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Page affichée à l'ouverture de Bonap
+              Page affichée à l'ouverture de Bonap sur ordinateur et tablette (sur mobile, toujours le planning)
             </p>
           </div>
           <div className="flex flex-wrap gap-2">

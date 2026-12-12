@@ -13,7 +13,8 @@ import { CourseLabel, OptionalCourseButtons } from "./CourseControls.tsx"
 import { MealGuests } from "./MealGuests.tsx"
 import { MealBatchBadge } from "./MealBatchBadge.tsx"
 import type { GuestHistory } from "../../../domain/planning/services/GuestHistoryService.ts"
-import { decodeMealText } from "../../../shared/utils/mealText.ts"
+import { decodeMealText, type PortionSize } from "../../../shared/utils/mealText.ts"
+import { PortionSizeControl } from "./PortionSizeControl.tsx"
 
 export interface MealCellProps {
   /** Repas du créneau, déjà triés entrée → plat → dessert. */
@@ -30,6 +31,8 @@ export interface MealCellProps {
   onView: (meal: MealieMealPlan) => void
   onServingsChange: (meal: MealieMealPlan, servings: number) => void
   servingsEnabled: boolean
+  /** Taille de portion mangée (kcal ±15 %) ; contrôle masqué sans callback. */
+  onPortionChange?: (meal: MealieMealPlan, portion: PortionSize) => void
   selectionMode?: boolean
   selectedMealIds?: Set<number>
   onToggleSelect?: (id: number) => void
@@ -40,7 +43,7 @@ export interface MealCellProps {
 export function MealCell({
   meals, lastMeals, onAdd, onDelete, onSelectLeftover, onNote,
   colorClass, date, entryType, onDrop, onView, onServingsChange, servingsEnabled,
-  selectionMode, selectedMealIds, onToggleSelect, guestHistory = [],
+  onPortionChange, selectionMode, selectedMealIds, onToggleSelect, guestHistory = [],
 }: MealCellProps) {
   const [isDragOver, setIsDragOver] = useState(false)
   const [dropdownOpen, setDropdownOpen] = useState(false)
@@ -207,6 +210,9 @@ export function MealCell({
                     )}
                   </div>
                 </div>
+              )}
+              {onPortionChange && meal.recipe && (
+                <PortionSizeControl meal={meal} onChange={onPortionChange} className="px-2 pb-1.5" />
               )}
               <div className="flex border-t border-border/30">
                 {meal.recipe?.slug && (

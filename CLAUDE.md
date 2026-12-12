@@ -369,8 +369,19 @@ npm run preview  # Prévisualisation prod
 
 ### Entrée / plat / dessert
 - **Recette** : tags `type-entree` / `type-plat` / `type-dessert` (comme les saisons), plusieurs possibles. Lecture via `getRecipeCourses()` (`shared/utils/course.ts`) : tags `type-` > catégories/tags évocateurs (« Desserts », « Entrées »…) > plat par défaut. Écriture via `updateCourses()` ou `RecipeFormData.courses` (absent = tags `type-` conservés) ; `courseTagNamesToWrite()` n'écrit aucun tag quand les catégories donnent déjà le bon type.
-- **Repas du planning** : `entryType` reste lunch/dinner, le type est un marqueur dans la note : `[s:4][c:dessert]note` (`shared/utils/mealText.ts`, absent = plat). Toujours réécrire la note via `buildMealText(meal, patch)` (`planningUtils.ts`), jamais `encodeServingsInText` à la main — sinon le type est perdu.
+- **Repas du planning** : `entryType` reste lunch/dinner, le type est un marqueur dans la note : `[s:4][c:dessert]note` (`shared/utils/mealText.ts`, absent = plat). Toujours réécrire la note via `buildMealText(meal, patch)` (`planningUtils.ts`), jamais `encodeServingsInText` à la main — sinon le type est perdu. Ordre écrit : `[s:N][c:…][p:…][b:…][g:…]note`.
 - **Auto-planifier** et Suggestions IA ne tirent que des recettes `plat`. Un créneau « vide » = sans plat.
+
+### Taille de portion mangée (planning)
+- Marqueur `[p:small]` / `[p:large]` dans la note du repas (absent = normale, jamais écrit), via `buildMealText(meal, { portion })`. Petite = −15 % de kcal, grande = +15 % (`PORTION_FACTORS`, `shared/utils/mealCalories.ts`).
+- Kcal d'un repas planifié = tag `calorie-N` de la recette (par portion, déjà ajusté) × facteur : toujours `getMealCalories(meal)` / `sumMealCalories(meals)`, jamais le tag brut. Affiché par repas (`PortionSizeControl` : P / N / G + kcal) et en total par jour (kcal par personne, « + » si des repas n'ont pas de calories) sur mobile, tablette et desktop. Masqué si le flag `nutrition` est coupé.
+- Ni les stats ni l'auto-planification ne lisent les kcal des repas déjà planifiés (l'auto-planification crée des portions normales) : rien d'autre à ajuster aujourd'hui. Le kiosk n'affiche pas les kcal.
+
+### Mobile (< 768px, breakpoint `md`)
+- « Mobile » = `MOBILE_MEDIA_QUERY` / `isMobileViewport()` (`shared/utils/viewport.ts`), le même seuil que la bascule cartes ↔ tableau du planning. Tablette (≥ 768) et kiosk : inchangés.
+- **Accueil** : `/` ouvre toujours `/planning` sur mobile (`useHomePage().landing`, `MOBILE_HOME_PAGE`), sans toucher à la préférence `bonap_home_page` qui vaut pour desktop/tablette.
+- **Navigation** (`MobileNav.tsx`) : barre du bas = routes `mobileBar: true` de `NAV_ROUTES` (Planning, Courses, Recettes, Stats) + bouton « Menu » (burger) qui liste toutes les destinations, Paramètres et Mealie.
+- **Planning en lecture seule par défaut** : pas d'ajout, de suppression, de menu ni de drag & drop ; un tap ouvre la recette ; seule la taille de portion se modifie. Bouton « Modifier / Terminer » en haut à droite (`mobileEdit`, non persisté) : réactive tout, plus panier, kiosk et auto-planification.
 
 ### Batch cooking (`/batch`)
 - **Recette batch** = tag `batch` + extras `batchFridgeDays`, `batchFreezerDays`, `batchStock` (JSON `[{ location: "fridge"|"freezer", count, preparedAt: "YYYY-MM-DD" }]`, une entrée par endroit + date). Tout est dans Mealie : stock partagé entre appareils, sans BFF. Helpers purs dans `shared/utils/batch.ts`.

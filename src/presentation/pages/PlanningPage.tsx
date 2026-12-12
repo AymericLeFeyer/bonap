@@ -3,7 +3,7 @@ import { createPortal } from "react-dom"
 import {
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ListChecks,
   Loader2, AlertCircle, Eye, Trash2, ShoppingCart, CheckCircle2,
-  MessageSquarePlus, MessageSquare, Sparkles, Monitor,
+  MessageSquarePlus, MessageSquare, Sparkles, Monitor, Pencil, Check,
 } from "lucide-react"
 import { Button } from "../components/ui/button.tsx"
 import { useNavigate } from "react-router-dom"
@@ -21,7 +21,9 @@ import { GuestsInput } from "../components/planning/GuestsInput.tsx"
 import { tastingWarning } from "../../shared/utils/guests.ts"
 import { useGuestHistory } from "../hooks/useGuestHistory.ts"
 import { previousTastingsFor } from "../../domain/planning/services/GuestHistoryService.ts"
-import { decodeMealText } from "../../shared/utils/mealText.ts"
+import { decodeMealText, type PortionSize } from "../../shared/utils/mealText.ts"
+import { sumMealCalories } from "../../shared/utils/mealCalories.ts"
+import { isMobileViewport } from "../../shared/utils/viewport.ts"
 import {
   getMealServings, getMealVisibleNote, getInitialServingsForNewMeal,
   formatDayDate, formatDateRange, addDays, fetchAllRecipeDetails,
@@ -95,6 +97,8 @@ export function PlanningPage() {
   const [autoPlanning, setAutoPlanning] = useState(false)
   const [autoPlanError, setAutoPlanError] = useState<string | null>(null)
   const [autoPlanInfo, setAutoPlanInfo] = useState<string | null>(null)
+  /** Vue mobile : lecture seule par défaut, le bouton « Modifier » réactive ajout, suppression et drag & drop. */
+  const [mobileEdit, setMobileEdit] = useState(false)
   const mobileMenuMealRef = useRef<((data: { meal: MealieMealPlan; y: number } | null) => void) | null>(null)
 
   // ── Mobile touch drag state ──
@@ -152,6 +156,26 @@ export function PlanningPage() {
   const getMeals = (date: Date, type: string): MealieMealPlan[] => {
     const key = formatDate(date)
     return sortMealsByCourse(mealPlans.filter((m) => m.date === key && m.entryType === type))
+  }
+
+  /** Kcal par personne de la journée (créneaux affichés), taille de portion comprise. */
+  const getDayCalories = (date: Date) =>
+    sumMealCalories(mealTypes.flatMap(({ key }) => getMeals(date, key)))
+
+  const renderDayCalories = (date: Date, className?: string) => {
+    if (!flags.nutrition) return null
+    const { total, missing } = getDayCalories(date)
+    if (total <= 0) return null
+    return (
+      <span
+        className={cn("text-[11px] font-semibold tabular-nums opacity-80", className)}
+        title={missing > 0
+          ? `Kcal par personne — ${missing} repas sans calories non compté${missing > 1 ? "s" : ""}`
+          : "Kcal par personne sur la journée"}
+      >
+        {total} kcal{missing > 0 ? "+" : ""}
+      </span>
+    )
   }
 
   const hasMainCourse = (date: Date, type: string): boolean =>
@@ -303,6 +327,19 @@ export function PlanningPage() {
     await updateMealNote(meal, buildMealText(meal, { servings }))
   }, [updateMealNote])
 
+  const handlePortionChange = useCallback(async (meal: MealieMealPlan, portion: PortionSize) => {
+    await updateMealNote(meal, buildMealText(meal, { portion }))
+  }, [updateMealNote])
+
+  const toggleMobileEdit = () => {
+    if (mobileEdit) {
+      setSelectionMode(false)
+      setSelectedMealIds(new Set())
+      setMobileMenuMeal(null)
+    }
+    setMobileEdit(!mobileEdit)
+  }
+
   const handleDrop = useCallback(async (
     draggedMeal: MealieMealPlan,
     targetDate: string,
@@ -391,7 +428,7 @@ export function PlanningPage() {
   }, [])
 
   useEffect(() => {
-    if (window.innerWidth < 768) {
+    if (isMobileViewport()) {
       goToTodayMobile()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -409,17 +446,31 @@ export function PlanningPage() {
         )}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-heading text-2xl font-bold">Planning</h1>
-            <p className="mt-0.5 text-[12.5px] text-muted-foreground font-medium">
-              {formatDateRange(days)}
-            </p>
+          <div className="flex w-full items-start justify-between gap-3 md:w-auto">
+            <div>
+              <h1 className="font-heading text-2xl font-bold">Planning</h1>
+              <p className="mt-0.5 text-[12.5px] text-muted-foreground font-medium">
+                {formatDateRange(days)}
+              </p>
+            </div>
+            {/* Mobile : bascule lecture seule ↔ édition */}
+            <Button
+              variant={mobileEdit ? "default" : "outline"}
+              size="sm"
+              onClick={toggleMobileEdit}
+              className="gap-1.5 md:hidden"
+              aria-pressed={mobileEdit}
+            >
+              {mobileEdit ? <Check className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
+              {mobileEdit ? "Terminer" : "Modifier"}
+            </Button>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
             {/* Ajouter au panier + mode sélection — groupe visuel */}
             <div className={cn(
               "flex items-center rounded-[var(--radius-lg)] border overflow-hidden",
+              !mobileEdit && "hidden md:flex",
               selectionMode ? "border-primary/60 shadow-[0_0_0_1px_oklch(var(--color-primary)/0.2)]" : "border-border",
             )}>
               <button
@@ -478,6 +529,7 @@ export function PlanningPage() {
               size="icon-sm"
               onClick={() => navigate("/kiosk", { state: { fromApp: true } })}
               title="Mode kiosk"
+              className={cn(!mobileEdit && "hidden md:inline-flex")}
             >
               <Monitor className="h-3.5 w-3.5" />
             </Button>
@@ -548,6 +600,7 @@ export function PlanningPage() {
           <div className={cn(
             "flex flex-col gap-3 rounded-[var(--radius-xl)] border border-border/50 bg-card p-4 shadow-subtle",
             "md:flex-row md:items-center md:justify-between",
+            !mobileEdit && "hidden md:flex",
           )}>
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-sm font-semibold">
@@ -615,13 +668,16 @@ export function PlanningPage() {
                   )}
                 >
                   <div className={cn(
-                    "px-4 py-2.5 text-sm font-bold",
+                    "flex items-center justify-between gap-2 px-4 py-2.5 text-sm font-bold",
                     isToday
                       ? "bg-primary text-primary-foreground"
                       : "bg-secondary text-foreground",
                   )}>
-                    <span className="text-[10px] font-bold uppercase tracking-[0.10em] mr-2 opacity-60">{dayLabel}</span>
-                    {formatDayDate(date)}
+                    <span>
+                      <span className="text-[10px] font-bold uppercase tracking-[0.10em] mr-2 opacity-60">{dayLabel}</span>
+                      {formatDayDate(date)}
+                    </span>
+                    {renderDayCalories(date)}
                   </div>
                   <div className="grid grid-cols-2 divide-x divide-border/40">
                     {mealTypes.map(({ key, label, color }) => {
@@ -655,6 +711,12 @@ export function PlanningPage() {
                             selectedMealIds={selectedMealIds}
                             onToggleSelect={toggleMealSelection}
                             guestHistory={guestHistory}
+                            readOnly={!mobileEdit}
+                            onMealTap={(meal) => {
+                              const slug = meal.recipe?.slug
+                              if (slug) setPreviewRecipe({ slug, targetServings: getMealServings(meal) })
+                            }}
+                            onPortionChange={flags.nutrition ? (meal, portion) => void handlePortionChange(meal, portion) : undefined}
                           />
                         </div>
                       )
@@ -695,6 +757,7 @@ export function PlanningPage() {
                           {dayLabel}
                         </div>
                         <div className="text-[13px] font-bold mt-0.5">{formatDayDate(date)}</div>
+                        {renderDayCalories(date, "mt-0.5 block text-[10.5px]")}
                       </th>
                     )
                   })}
@@ -738,6 +801,7 @@ export function PlanningPage() {
                           }}
                           onServingsChange={(meal, servings) => void handleServingsChange(meal, servings)}
                           servingsEnabled={flags.servings}
+                          onPortionChange={flags.nutrition ? (meal, portion) => void handlePortionChange(meal, portion) : undefined}
                           selectionMode={selectionMode}
                           selectedMealIds={selectedMealIds}
                           onToggleSelect={toggleMealSelection}
