@@ -47,21 +47,19 @@ export class ThemeService {
   private _systemHandler: (() => void) | null = null
 
   getTheme(): Theme {
-    const envTheme = getEnv("VITE_THEME")
-
     const isTheme = (v: unknown): v is Theme =>
       v === "light" || v === "dark" || v === "system"
-    
-    // 1. ENV
-    if (isTheme(envTheme)) {
-      return envTheme
-    }
 
-    // 2. localStorage
+    // 1. Choix fait dans Paramètres → Apparence (issue #213 : VITE_THEME passait
+    //    avant et rendait le sélecteur sans effet).
     try {
       const stored = localStorage.getItem(THEME_KEY)
       if (isTheme(stored)) return stored
     } catch { /* localStorage unavailable */ }
+
+    // 2. VITE_THEME : thème par défaut de l'instance, tant que rien n'est choisi
+    const envTheme = getEnv("VITE_THEME").trim().toLowerCase()
+    if (isTheme(envTheme)) return envTheme
 
     // 3. fallback
     return "system"

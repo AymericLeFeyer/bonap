@@ -114,6 +114,15 @@ export class RecipeRepository implements IRecipeRepository {
     return mealieApiClient.get<MealieRecipe>(`/api/recipes/${slug}`)
   }
 
+  async importFromUrl(url: string): Promise<string> {
+    const response = await mealieApiClient.post<string | { slug: string }>("/api/recipes/create/url", {
+      url,
+      includeTags: true,
+      includeCategories: false,
+    })
+    return typeof response === "string" ? response : response.slug
+  }
+
   async create(name: string): Promise<string> {
     const response = await mealieApiClient.post<string | { slug: string }>("/api/recipes", { name })
     return typeof response === "string" ? response : response.slug

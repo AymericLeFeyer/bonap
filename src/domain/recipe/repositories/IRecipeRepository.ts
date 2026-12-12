@@ -20,6 +20,8 @@ export interface IRecipeRepository {
   ): Promise<MealiePaginatedRecipes>
   getBySlug(slug: string): Promise<MealieRecipe>
   create(name: string): Promise<string>
+  /** Import par le scraper de Mealie (`POST /api/recipes/create/url`) ; retourne le slug. */
+  importFromUrl(url: string): Promise<string>
   update(slug: string, data: RecipeFormData): Promise<MealieRecipe>
   updateSeasons(slug: string, seasons: Season[]): Promise<MealieRecipe>
   updateCourses(slug: string, courses: Course[]): Promise<MealieRecipe>

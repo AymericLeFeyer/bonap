@@ -146,7 +146,7 @@ Open [http://localhost:5173](http://localhost:5173).
 | `VITE_MEALIE_URL` | Yes | URL of your Mealie instance. In Docker, this is also used by the nginx proxy — use the internal service name if running full-stack (e.g. `http://mealie:9000`). |
 | `VITE_MEALIE_TOKEN` | Yes | Mealie API Bearer token (Profile → API Tokens). In Docker it stays server-side: nginx adds it to `/api` requests, it is never sent to the browser. Use a dedicated, non-admin Mealie account. |
 | `BONAP_EXPOSE_MEALIE_TOKEN` | No | `true` to restore the legacy behaviour (token written to the public `env-config.js`). Not recommended. |
-| `VITE_THEME` | No | Bonapp theme |
+| `VITE_THEME` | No | Default theme (`light`, `dark` or `system`) until a user picks one in Settings → Appearance |
 | `VITE_ACCENT_COLORS` | No | Bonapp Accent Color |
 | `LLM_PROVIDER` | No | AI provider (lowercase). Must be one of: `anthropic`, `openai`, `google`, `mistral`, `perplexity`, `ollama`, `openrouter`, `opencode`, `opencode-go`. If set, overrides the in-app setting on all devices. |
 | `LLM_API_KEY` | No | API key for the AI provider. If set, the key is shared across all devices automatically — **and readable by anyone who can reach Bonap** (served in clear by `/env-config.js`). Prefer entering the key in Settings (per-browser storage) unless Bonap sits behind an authenticated reverse proxy. |

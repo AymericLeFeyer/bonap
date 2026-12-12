@@ -6,7 +6,8 @@ import { Input } from "../components/ui/input.tsx"
 import { Badge } from "../components/ui/badge.tsx"
 import { cn } from "../../lib/utils.ts"
 import { getIngressBasename } from "../../shared/utils/env.ts"
-import { createRecipeUseCase } from "../../infrastructure/container.ts"
+import { createRecipeUseCase, importRecipeWithMealieUseCase } from "../../infrastructure/container.ts"
+import { isSocialVideoUrl } from "../../shared/utils/socialVideo.ts"
 import { mealieApiClient } from "../../infrastructure/mealie/api/index.ts"
 import { llmChat } from "../../infrastructure/llm/LLMService.ts"
 import { llmConfigService } from "../../infrastructure/llm/LLMConfigService.ts"
@@ -373,9 +374,38 @@ function UrlImportCard() {
     if (!url) return
     setStatus({ state: 'loading' })
     setImageWarning(null)
+
+    // Vidéos Instagram / Facebook / TikTok… : seul Mealie sait les importer (issue #207).
+    if (isSocialVideoUrl(url)) {
+      try {
+        setStatus({ state: 'ok', slug: await importRecipeWithMealieUseCase.execute(url) })
+      } catch (e) {
+        const detail = e instanceof Error && e.message ? ` (${e.message})` : ''
+        setStatus({
+          state: 'error',
+          message: `Mealie n'a pas pu importer cette vidéo${detail}. L'import de vidéos demande que l'IA soit activée dans Mealie (OpenAI).`,
+        })
+      }
+      return
+    }
+
+    let recipe: ExternalRecipe
     try {
-      const recipe = await fetchAndParseRecipeUrl(url)
+      recipe = await fetchAndParseRecipeUrl(url)
       if (!recipe.name) throw new Error('Impossible de détecter le nom de la recette.')
+    } catch (e) {
+      // Page illisible pour Bonap : on tente le scraper de Mealie avant d'abandonner.
+      try {
+        setStatus({ state: 'ok', slug: await importRecipeWithMealieUseCase.execute(url) })
+        setImageWarning('Recette importée par Mealie.')
+      } catch {
+        const message = e instanceof Error ? (e.message || 'Erreur inconnue lors de l\'import URL') : 'Erreur inconnue lors de l\'import URL'
+        setStatus({ state: 'error', message })
+      }
+      return
+    }
+
+    try {
 
       const existing = await findExistingRecipeByName(recipe.name)
       if (existing) {
@@ -429,7 +459,7 @@ function UrlImportCard() {
         Importer depuis une URL
       </div>
       <p className="text-xs text-muted-foreground">
-        Collez le lien d’une recette (Marmiton, 750g, CuisineAZ, AllRecipes…) pour l’importer automatiquement.
+        Collez le lien d’une recette (Marmiton, 750g, CuisineAZ, AllRecipes…) ou d’une vidéo Instagram, Facebook ou TikTok pour l’importer automatiquement. Les vidéos sont importées par Mealie (IA à activer dans Mealie).
         {llmConfigService.isConfigured() && <span className="text-primary"> L’IA prendra le relais si la page n’a pas de données structurées.</span>}
       </p>
       <div className="flex gap-2">

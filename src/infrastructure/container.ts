@@ -36,6 +36,7 @@ import { UpdateSeasonsUseCase } from "../application/recipe/usecases/UpdateSeaso
 import { UpdateCoursesUseCase } from "../application/recipe/usecases/UpdateCoursesUseCase.ts"
 import { UpdateCalorieTagUseCase } from "../application/recipe/usecases/UpdateCalorieTagUseCase.ts"
 import { UpdateCaloriesAdjustmentUseCase } from "../application/recipe/usecases/UpdateCaloriesAdjustmentUseCase.ts"
+import { ImportRecipeWithMealieUseCase } from "../application/recipe/usecases/ImportRecipeWithMealieUseCase.ts"
 import { GetAllRecipeDetailsUseCase } from "../application/recipe/usecases/GetAllRecipeDetailsUseCase.ts"
 import { UpdateBatchUseCase } from "../application/recipe/usecases/UpdateBatchUseCase.ts"
 import { GetBatchRecipesUseCase } from "../application/recipe/usecases/GetBatchRecipesUseCase.ts"
@@ -123,6 +124,7 @@ export const updateSeasonsUseCase = new UpdateSeasonsUseCase(recipeRepository)
 export const updateCoursesUseCase = new UpdateCoursesUseCase(recipeRepository)
 export const updateCalorieTagUseCase = new UpdateCalorieTagUseCase(recipeRepository)
 export const updateCaloriesAdjustmentUseCase = new UpdateCaloriesAdjustmentUseCase(recipeRepository)
+export const importRecipeWithMealieUseCase = new ImportRecipeWithMealieUseCase(recipeRepository)
 export const updateCategoriesUseCase = new UpdateCategoriesUseCase(recipeRepository)
 export const deleteRecipeUseCase = new DeleteRecipeUseCase(recipeRepository)
 export const fetchAiImageUseCase = new FetchAiImageUseCase()
