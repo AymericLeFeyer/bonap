@@ -32,8 +32,8 @@ RUN npm install --production
 # =============================================================================
 FROM nginx:1.31-alpine AS runner
 
-# Installer gettext pour envsubst + nodejs pour le proxy Marmiton
-RUN apk add --no-cache gettext nodejs
+# gettext pour envsubst, nodejs pour le BFF, libarchive-tools (bsdtar) pour extraire la table CIQUAL (.7z)
+RUN apk add --no-cache gettext nodejs libarchive-tools
 
 # Config nginx (template avec substitution de variables)
 COPY nginx.conf /etc/nginx/templates/default.conf.template

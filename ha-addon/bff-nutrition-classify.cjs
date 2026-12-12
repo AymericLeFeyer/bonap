@@ -433,7 +433,7 @@ async function estimateRecipe(ingredients, servings, context) {
   }]))
 
   return {
-    source: usedFallback ? 'ANSES CIQUAL 2020 (+ Open Food Facts)' : 'ANSES CIQUAL 2020',
+    source: usedFallback ? 'ANSES CIQUAL 2025 (+ Open Food Facts)' : 'ANSES CIQUAL 2025',
     servings: portions,
     ...coverage,
     lines,

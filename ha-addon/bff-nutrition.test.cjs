@@ -404,3 +404,37 @@ test('seedEntry : poids d\'une cuisse de poulet sans code CIQUAL imposé', () =>
   assert.equal(entry.pieceWeight, 250)
   assert.equal(entry.ciqualCode, null)
 })
+
+test('migrateCodes : code CIQUAL 2020 supprimé remplacé par son code 2025, fiche validée conservée', () => {
+  const oldIndex = buildCiqualIndex([
+    { code: '20047', name: 'Tomate, crue' },
+    { code: '77777', name: 'Aliment retiré, cru' },
+    { code: '20034', name: 'Oignon, cru' },
+  ])
+  const newIndex = buildCiqualIndex([
+    { code: '20385', name: 'Tomate sans précision, crue (aliment moyen)' },
+    { code: '20034', name: 'Oignon, cru' },
+  ])
+  const filePath = tempFile()
+  const store = createFoodStore({ filePath })
+  store.upsert([
+    { key: 'tomate cerise', ciqualCode: '20047', status: 'validated', origin: 'user', suggestions: ['20047', '20034'] },
+    { key: 'retire', ciqualCode: '77777', status: 'validated', origin: 'user' },
+    { key: 'oignon rouge', ciqualCode: '20034', status: 'auto', origin: 'auto' },
+  ].map((raw) => validateFoodPatch(raw, oldIndex).patch), oldIndex)
+
+  assert.deepEqual(store.migrateCodes(newIndex), { remapped: 1, cleared: 1 })
+
+  const reloaded = createFoodStore({ filePath })
+  const tomato = reloaded.get('tomate cerise', newIndex)
+  assert.equal(tomato.ciqualCode, '20385')
+  assert.equal(tomato.ciqualName, 'Tomate sans précision, crue (aliment moyen)')
+  assert.equal(tomato.status, 'validated')
+  assert.deepEqual(tomato.suggestions.map((s) => s.code), ['20385', '20034'])
+  const removed = reloaded.get('retire', newIndex)
+  assert.equal(removed.ciqualCode, null)
+  assert.equal(removed.status, 'to-review')
+  assert.equal(reloaded.get('oignon rouge', newIndex).ciqualCode, '20034')
+  // Deuxième passage : plus rien à migrer.
+  assert.deepEqual(reloaded.migrateCodes(newIndex), { remapped: 0, cleared: 0 })
+})

@@ -35,11 +35,15 @@ import { DeleteRecipeUseCase } from "../application/recipe/usecases/DeleteRecipe
 import { UpdateSeasonsUseCase } from "../application/recipe/usecases/UpdateSeasonsUseCase.ts"
 import { UpdateCoursesUseCase } from "../application/recipe/usecases/UpdateCoursesUseCase.ts"
 import { UpdateCalorieTagUseCase } from "../application/recipe/usecases/UpdateCalorieTagUseCase.ts"
+import { UpdateCaloriesAdjustmentUseCase } from "../application/recipe/usecases/UpdateCaloriesAdjustmentUseCase.ts"
 import { GetAllRecipeDetailsUseCase } from "../application/recipe/usecases/GetAllRecipeDetailsUseCase.ts"
 import { UpdateBatchUseCase } from "../application/recipe/usecases/UpdateBatchUseCase.ts"
 import { GetBatchRecipesUseCase } from "../application/recipe/usecases/GetBatchRecipesUseCase.ts"
 import { SuggestBatchRecipesUseCase } from "../application/recipe/usecases/SuggestBatchRecipesUseCase.ts"
 import { LlmBatchAdvisor } from "./recipe/LlmBatchAdvisor.ts"
+import { GenerateRecipeDetailsUseCase } from "../application/recipe/usecases/GenerateRecipeDetailsUseCase.ts"
+import { MarmitonRecipeWebSearch } from "./recipe/MarmitonRecipeWebSearch.ts"
+import { LlmRecipeImaginer } from "./recipe/LlmRecipeImaginer.ts"
 import { ClassifyIngredientsUseCase } from "../application/nutrition/usecases/ClassifyIngredientsUseCase.ts"
 import { ClassifyRecipeIngredientsUseCase } from "../application/nutrition/usecases/ClassifyRecipeIngredientsUseCase.ts"
 import { CompleteAllRecipesNutritionUseCase } from "../application/nutrition/usecases/CompleteAllRecipesNutritionUseCase.ts"
@@ -118,6 +122,7 @@ export const updateRecipeUseCase = new UpdateRecipeUseCase(
 export const updateSeasonsUseCase = new UpdateSeasonsUseCase(recipeRepository)
 export const updateCoursesUseCase = new UpdateCoursesUseCase(recipeRepository)
 export const updateCalorieTagUseCase = new UpdateCalorieTagUseCase(recipeRepository)
+export const updateCaloriesAdjustmentUseCase = new UpdateCaloriesAdjustmentUseCase(recipeRepository)
 export const updateCategoriesUseCase = new UpdateCategoriesUseCase(recipeRepository)
 export const deleteRecipeUseCase = new DeleteRecipeUseCase(recipeRepository)
 export const fetchAiImageUseCase = new FetchAiImageUseCase()
@@ -126,6 +131,7 @@ export const getAllRecipeDetailsUseCase = new GetAllRecipeDetailsUseCase(recipeR
 export const updateBatchUseCase = new UpdateBatchUseCase(recipeRepository)
 export const getBatchRecipesUseCase = new GetBatchRecipesUseCase(recipeRepository)
 export const suggestBatchRecipesUseCase = new SuggestBatchRecipesUseCase(recipeRepository, new LlmBatchAdvisor())
+export const generateRecipeDetailsUseCase = new GenerateRecipeDetailsUseCase(new MarmitonRecipeWebSearch(), new LlmRecipeImaginer())
 
 // --- Singleton use case instances — nutrition ---
 const nutritionRepository = new NutritionRepository()

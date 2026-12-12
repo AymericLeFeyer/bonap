@@ -29,6 +29,8 @@ export interface IRecipeRepository {
     metadata: NutritionMetadata,
   ): Promise<MealieRecipe>
   updateCalorieTags(slug: string, calories: number): Promise<MealieRecipe>
+  /** Enregistre l'ajustement des calories (en %) et le tag calorie-N qui en découle. */
+  updateCaloriesAdjustment(slug: string, pct: number): Promise<MealieRecipe>
   /** Applique `update` au batch actuel (relu sur le serveur) et l'enregistre. */
   updateBatch(slug: string, update: (current: BatchInfo) => BatchInfo): Promise<MealieRecipe>
   updateCategories(slug: string, categories: MealieCategory[]): Promise<MealieRecipe>

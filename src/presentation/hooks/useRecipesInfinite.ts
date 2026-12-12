@@ -1,8 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { MealieRecipe, RecipeFilters } from "../../shared/types/mealie.ts"
 import { getRecipesUseCase } from "../../infrastructure/container.ts"
+import { CALORIES_ORDER_BY, sortRecipesByCalories } from "../../shared/utils/calorie.ts"
 
 const PER_PAGE = 50
+// Tri côté client : toutes les recettes sont chargées d'un coup, par pages.
+const CLIENT_SORT_PER_PAGE = 100
+const CLIENT_SORT_MAX_PAGES = 50
+
+/** Toutes les recettes correspondant aux filtres, triées par calories. */
+async function loadAllSortedByCalories(filters: RecipeFilters): Promise<MealieRecipe[]> {
+  const apiFilters: RecipeFilters = { ...filters, orderBy: "name", orderDirection: "asc" }
+  const all: MealieRecipe[] = []
+  for (let page = 1; page <= CLIENT_SORT_MAX_PAGES; page++) {
+    const data = await getRecipesUseCase.execute(page, CLIENT_SORT_PER_PAGE, apiFilters)
+    all.push(...data.items)
+    if (page >= data.totalPages) break
+  }
+  return sortRecipesByCalories(all, filters.orderDirection === "asc" ? "asc" : "desc")
+}
 
 export function useRecipesInfinite(filters: RecipeFilters = {}) {
   const [recipes, setRecipes] = useState<MealieRecipe[]>([])
@@ -35,6 +51,11 @@ export function useRecipesInfinite(filters: RecipeFilters = {}) {
       loadingRef.current = true
       setLoading(true)
       try {
+        if (currentFilters.orderBy === CALORIES_ORDER_BY) {
+          setRecipes(await loadAllSortedByCalories(currentFilters))
+          setHasMore(false)
+          return
+        }
         const data = await getRecipesUseCase.execute(
           pageRef.current,
           PER_PAGE,

@@ -51,11 +51,18 @@ const DYNAMIC_OLLAMA_ENABLED = !/^(0|false|no|off)$/i.test(process.env.BONAP_DYN
 
 const BASE_URL = 'https://www.marmiton.org'
 const SEARCH_URL = `${BASE_URL}/recettes/recherche.aspx`
-const CIQUAL_ZIP_URL = 'https://ciqual.anses.fr/cms/sites/default/files/inline-files/XML_2020_07_07.zip'
+// Table CIQUAL 2025 (archive 7z, XML UTF-8). L'ANSES change l'adresse à chaque
+// version (identifiant aléatoire dans le chemin) : CIQUAL_ARCHIVE_URL permet de
+// la remplacer sans nouvelle image. Page source :
+// https://ciqual.anses.fr/#/cms/telechargement/node/20
+const CIQUAL_ARCHIVE_URL = process.env.CIQUAL_ARCHIVE_URL
+  || 'https://ciqual.anses.fr/assets/cms-files/a1abf062ce2214a6/2025_11_03.7z'
 const CIQUAL_DATA_DIR = process.env.CIQUAL_DATA_DIR || path.join(os.tmpdir(), 'bonap-ciqual')
-const CIQUAL_FILES = {
-  foods: 'alim_2020_07_07.xml',
-  composition: 'compo_2020_07_07.xml',
+const CIQUAL_MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
+// Fichiers de l'archive, quelle que soit la version (alim_2025_11_03.xml…).
+const CIQUAL_FILE_PATTERNS = {
+  foods: /^alim_\d{4}_\d{2}_\d{2}\.xml$/,
+  composition: /^compo_\d{4}_\d{2}_\d{2}\.xml$/,
 }
 const CIQUAL_CODES = {
   calories: '328',
@@ -153,45 +160,77 @@ function parseNutritionNumber(value) {
   return Number.isFinite(num) ? num : null
 }
 
+// CIQUAL 2020 était en windows-1252, CIQUAL 2025 est en UTF-8 (avec BOM) :
+// l'encodage est lu dans la déclaration XML.
 function decodeCiqualFile(filePath) {
-  return decodeWindows1252(fs.readFileSync(filePath))
+  const buffer = fs.readFileSync(filePath)
+  const hasBom = buffer[0] === 0xEF && buffer[1] === 0xBB && buffer[2] === 0xBF
+  const declaration = buffer.subarray(0, 200).toString('latin1')
+  if (hasBom || /encoding=["']utf-8["']/i.test(declaration)) {
+    return buffer.toString('utf8', hasBom ? 3 : 0)
+  }
+  return decodeWindows1252(buffer)
+}
+
+const XML_ENTITIES = { amp: '&', apos: "'", quot: '"', lt: '<', gt: '>' }
+
+function decodeXmlEntities(text) {
+  return text.replace(/&(amp|apos|quot|lt|gt);/g, (_, name) => XML_ENTITIES[name])
 }
 
 function extractXmlValue(block, tag) {
-  return normalizeSpace(block.match(new RegExp(`<${tag}>\\s*([\\s\\S]*?)\\s*</${tag}>`, 'i'))?.[1] || '')
+  return decodeXmlEntities(normalizeSpace(block.match(new RegExp(`<${tag}>\\s*([\\s\\S]*?)\\s*</${tag}>`, 'i'))?.[1] || ''))
+}
+
+function findCiqualFiles(dir) {
+  if (!fs.existsSync(dir)) return null
+  const names = fs.readdirSync(dir)
+  const foods = names.find((name) => CIQUAL_FILE_PATTERNS.foods.test(name))
+  const composition = names.find((name) => CIQUAL_FILE_PATTERNS.composition.test(name))
+  if (!foods || !composition) return null
+  return { foodFile: path.join(dir, foods), compositionFile: path.join(dir, composition) }
+}
+
+async function downloadCiqualArchive(archivePath) {
+  const res = await fetch(CIQUAL_ARCHIVE_URL, { headers: HEADERS, signal: AbortSignal.timeout(60000) })
+  if (!res.ok) {
+    throw new Error(`Téléchargement CIQUAL impossible (${res.status}) — adresse de l'archive à mettre à jour (CIQUAL_ARCHIVE_URL)`)
+  }
+  const buf = Buffer.from(await res.arrayBuffer())
+  if (buf.length > CIQUAL_MAX_ARCHIVE_BYTES) throw new Error('Archive CIQUAL trop volumineuse')
+  const tmp = `${archivePath}.tmp`
+  fs.writeFileSync(tmp, buf)
+  fs.renameSync(tmp, archivePath)
+}
+
+// bsdtar (libarchive) lit zip et 7z. Linux : paquet libarchive-tools ; macOS et
+// Windows 10+ : c'est déjà le `tar` du système.
+async function extractCiqualArchive(archivePath, dir) {
+  const tar = process.platform === 'linux' ? 'bsdtar' : 'tar'
+  try {
+    await execFileAsync(tar, ['-xf', archivePath, '-C', dir])
+  } catch (e) {
+    if (e.code === 'ENOENT') throw new Error(`Extraction CIQUAL impossible : « ${tar} » est introuvable (installer libarchive-tools)`)
+    throw e
+  }
 }
 
 async function ensureCiqualDataset() {
-  fs.mkdirSync(CIQUAL_DATA_DIR, { recursive: true })
-  const foodFile = path.join(CIQUAL_DATA_DIR, CIQUAL_FILES.foods)
-  const compositionFile = path.join(CIQUAL_DATA_DIR, CIQUAL_FILES.composition)
-  if (fs.existsSync(foodFile) && fs.existsSync(compositionFile)) {
-    return { foodFile, compositionFile }
-  }
+  // Un dossier par archive : changer d'adresse (nouvelle version) n'emploie
+  // jamais les fichiers d'une version précédente.
+  const version = path.basename(new URL(CIQUAL_ARCHIVE_URL).pathname).replace(/[^\w.-]/g, '_')
+  const dir = path.join(CIQUAL_DATA_DIR, version.replace(/\.[^.]+$/, ''))
+  const existing = findCiqualFiles(dir)
+  if (existing) return existing
 
-  const archivePath = path.join(CIQUAL_DATA_DIR, 'ciqual.zip')
-  if (!fs.existsSync(archivePath)) {
-    const res = await fetch(CIQUAL_ZIP_URL, { headers: HEADERS, signal: AbortSignal.timeout(30000) })
-    if (!res.ok) throw new Error(`Téléchargement CIQUAL impossible (${res.status})`)
-    const buf = Buffer.from(await res.arrayBuffer())
-    fs.writeFileSync(archivePath, buf)
-  }
+  fs.mkdirSync(dir, { recursive: true })
+  const archivePath = path.join(dir, version)
+  if (!fs.existsSync(archivePath)) await downloadCiqualArchive(archivePath)
+  await extractCiqualArchive(archivePath, dir)
 
-  if (process.platform === 'win32') {
-    await execFileAsync('powershell', [
-      '-NoProfile',
-      '-Command',
-      `Expand-Archive -Path '${archivePath.replace(/'/g, "''")}' -DestinationPath '${CIQUAL_DATA_DIR.replace(/'/g, "''")}' -Force`,
-    ])
-  } else {
-    await execFileAsync('unzip', ['-o', archivePath, '-d', CIQUAL_DATA_DIR])
-  }
-
-  if (!fs.existsSync(foodFile) || !fs.existsSync(compositionFile)) {
-    throw new Error('Archive CIQUAL extraite mais fichiers XML introuvables')
-  }
-
-  return { foodFile, compositionFile }
+  const files = findCiqualFiles(dir)
+  if (!files) throw new Error('Archive CIQUAL extraite mais fichiers XML introuvables')
+  return files
 }
 
 function parseCiqualFoods(xml) {
@@ -248,10 +287,13 @@ async function loadCiqualDatabase() {
     const foods = parseCiqualFoods(decodeCiqualFile(foodFile))
     const nutrientsByFood = parseCiqualComposition(decodeCiqualFile(compositionFile))
     const foodsWithNutrition = foods.filter((food) => nutrientsByFood.has(food.code))
-    return {
-      index: buildCiqualIndex(foodsWithNutrition),
-      nutrientsByFood,
+    const index = buildCiqualIndex(foodsWithNutrition)
+    // Fiches enregistrées avec un code d'une version précédente de la table.
+    const migration = foodStore.migrateCodes(index)
+    if (migration.remapped + migration.cleared > 0) {
+      console.log(`[Nutrition] Codes CIQUAL migrés : ${migration.remapped} remplacés, ${migration.cleared} à revoir`)
     }
+    return { index, nutrientsByFood }
   })().catch((err) => {
     ciqualCachePromise = null
     throw err

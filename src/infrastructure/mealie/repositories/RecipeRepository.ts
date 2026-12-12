@@ -18,6 +18,8 @@ import { courseTagNamesToWrite, isCourseTag } from "../../../shared/utils/course
 import { isCalorieTag, buildCalorieTag } from "../../../shared/utils/calorie.ts"
 import { generateId } from "../../../shared/utils/id.ts"
 import { NUTRITION_EXTRAS } from "../../../shared/utils/nutritionCoverage.ts"
+import { clampCaloriesAdjustment } from "../../../shared/utils/calorieAdjustment.ts"
+import { nutritionForServings } from "../../../shared/utils/nutritionDisplay.ts"
 import {
   BATCH_EXTRA_KEYS, BATCH_TAG, batchInfoToExtras, getBatchInfo, isBatchTag, withoutBatchExtras,
   type BatchInfo,
@@ -407,6 +409,26 @@ export class RecipeRepository implements IRecipeRepository {
       }
       throw error
     }
+  }
+
+  async updateCaloriesAdjustment(slug: string, pct: number): Promise<MealieRecipe> {
+    const current = await this.getBySlug(slug)
+    const adjustment = clampCaloriesAdjustment(pct)
+    const extras: Record<string, string> = { ...(current.extras ?? {}) }
+    if (adjustment === 0) delete extras[NUTRITION_EXTRAS.caloriesAdjustmentPct]
+    else extras[NUTRITION_EXTRAS.caloriesAdjustmentPct] = String(adjustment)
+
+    let updated: MealieRecipe
+    try {
+      updated = await mealieApiClient.patch<MealieRecipe>(`/api/recipes/${slug}`, { extras })
+    } catch (error) {
+      if (!(error instanceof MealieApiError && error.statusCode >= 500)) throw error
+      updated = await mealieApiClient.put<MealieRecipe>(`/api/recipes/${slug}`, { ...current, extras })
+    }
+
+    // Le tag calorie-N (tri et filtre de la liste) suit les calories ajustées.
+    const caloriesPerServing = nutritionForServings(updated, 1).calories
+    return caloriesPerServing === undefined ? updated : this.updateCalorieTags(slug, caloriesPerServing)
   }
 
   async updateCalorieTags(slug: string, calories: number): Promise<MealieRecipe> {

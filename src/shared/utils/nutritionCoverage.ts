@@ -15,6 +15,9 @@ export const NUTRITION_EXTRAS = {
   vitaminDUg: "nutritionVitaminDUg",
   vitaminB12Ug: "nutritionVitaminB12Ug",
   alaG: "nutritionAlaG",
+  // Correction manuelle des calories, en % (« -15 » = 15 % de moins que le
+  // calcul). Survit aux recalculs : `updateNutrition` conserve les extras.
+  caloriesAdjustmentPct: "nutritionCaloriesAdjustmentPct",
 } as const
 
 export type CoverageLevel = "reliable" | "partial" | "unreliable"

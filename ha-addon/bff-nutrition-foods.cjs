@@ -23,7 +23,7 @@ const SEED_FOODS = {
   echalote: { ciqualCode: '20097', pieceWeight: 35 },
   carotte: { ciqualCode: '20009', pieceWeight: 125 },
   'pomme terre': { ciqualCode: '4008', pieceWeight: 150 },
-  tomate: { ciqualCode: '20047', pieceWeight: 120 },
+  tomate: { ciqualCode: '20385', pieceWeight: 120 },
   citron: { ciqualCode: '13009', pieceWeight: 120 },
   courgette: { ciqualCode: '20020', pieceWeight: 200 },
   poivron: { ciqualCode: '20041', pieceWeight: 150 },
@@ -85,6 +85,31 @@ const SEED_FOODS = {
   'eau froide': { negligible: true },
   'eau chaude': { negligible: true },
   'eau tiede': { negligible: true },
+}
+
+// Codes CIQUAL 2020 supprimés en 2025 et remplacés par un seul code 2025
+// (fichier ANSES « Evolutions_aliments_Ciqual_2020_2025.xlsx », onglet
+// « évolution aliments 2020 2025 »). Un code supprimé sans remplaçant unique
+// repasse « à revoir ».
+const CIQUAL_CODE_REPLACEMENTS = {
+  6260:'1032', 7012:'7001', 7112:'7111', 7602:'7603', 7737:'7735', 7741:'7746', 8602:'8601',
+  9086:'25243', 9311:'32140', 10059:'10021', 12009:'12004', 12012:'12004', 12013:'12004',
+  12047:'12041', 12315:'12068', 12340:'12069', 12527:'12520', 12759:'12771', 12800:'12805',
+  12804:'12805', 13030:'13399', 13048:'13203', 13050:'13396', 13107:'13397', 13112:'13395',
+  15016:'15013', 15023:'15005', 15028:'15064', 16129:'16150', 16719:'16601', 16733:'16592',
+  16734:'16600', 16736:'16599', 16742:'16598', 18905:'18899', 19122:'19119', 19530:'12070',
+  19548:'19557', 19558:'19579', 19647:'19646', 19649:'19711', 19651:'19714', 19652:'19715',
+  19653:'19715', 19658:'19657', 19661:'19719', 19662:'19720', 19689:'23001', 20001:'20349',
+  20006:'20351', 20008:'20353', 20013:'20309', 20024:'20354', 20047:'20385', 20121:'20027',
+  20126:'20529', 20133:'20325', 20205:'20351', 20207:'20309', 20209:'20353', 20285:'20083',
+  20334:'20289', 20504:'20359', 20505:'20360', 20536:'20543', 20900:'20915', 23421:'23425',
+  23422:'23426', 23499:'23498', 23589:'23588', 23884:'23881', 23930:'24054', 23940:'23944',
+  24053:'24050', 24060:'24061', 24072:'24054', 24080:'24050', 24665:'24664', 25218:'25131',
+  25420:'25674', 25579:'25510', 25918:'11001', 25995:'26123', 26054:'24998', 26187:'26700',
+  28003:'28204', 28004:'28009', 28007:'28203', 28201:'28204', 28802:'28812', 30352:'30350',
+  30705:'30700', 30706:'30700', 31033:'31127', 31079:'31084', 31086:'30886', 32009:'32022',
+  32011:'32028', 32021:'32030', 32115:'32001', 32123:'32025', 32128:'32138', 32134:'32142',
+  32135:'32142', 32136:'32004', 38400:'38422',
 }
 
 function emptyEntry() {
@@ -298,10 +323,55 @@ function createFoodStore({ filePath }) {
     return { updated, skipped }
   }
 
-  return { all, get, upsert }
+  /**
+   * Remet à jour les fiches dont le code n'existe plus dans la table chargée
+   * (changement de version CIQUAL). Seule exception à la règle « une fiche
+   * validée n'est jamais modifiée » : son code ne mène plus à aucun aliment.
+   * @returns {{ remapped: number, cleared: number }}
+   */
+  function migrateCodes(ciqual, now = new Date()) {
+    const foods = load()
+    const next = { ...foods }
+    let remapped = 0
+    let cleared = 0
+    const toCurrent = (code) => (ciqual.nameOf(code) ? code : CIQUAL_CODE_REPLACEMENTS[code] ?? null)
+    for (const [key, entry] of Object.entries(foods)) {
+      const suggestions = Array.isArray(entry.suggestions) ? entry.suggestions : []
+      const codeIsStale = !!entry.ciqualCode && !ciqual.nameOf(entry.ciqualCode)
+      const staleSuggestions = suggestions.some((suggestion) => !ciqual.nameOf(suggestion?.code))
+      if (!codeIsStale && !staleSuggestions) continue
+
+      const migrated = { ...entry, updatedAt: now.toISOString() }
+      if (codeIsStale) {
+        const replacement = toCurrent(entry.ciqualCode)
+        const replacementName = replacement ? ciqual.nameOf(replacement) : null
+        if (replacementName) {
+          migrated.ciqualCode = replacement
+          migrated.ciqualName = replacementName
+          remapped += 1
+        } else {
+          migrated.ciqualCode = null
+          migrated.ciqualName = null
+          if (!migrated.negligible) migrated.status = 'to-review'
+          cleared += 1
+        }
+      }
+      const seen = new Set()
+      migrated.suggestions = suggestions
+        .map((suggestion) => toCurrent(suggestion?.code))
+        .filter((code) => code && !seen.has(code) && seen.add(code))
+        .map((code) => ({ code, name: ciqual.nameOf(code) }))
+      next[key] = migrated
+    }
+    if (next !== foods && Object.keys(next).some((key) => next[key] !== foods[key])) persist(next)
+    return { remapped, cleared }
+  }
+
+  return { all, get, upsert, migrateCodes }
 }
 
 module.exports = {
+  CIQUAL_CODE_REPLACEMENTS,
   DENSITY_RANGE,
   FOOD_ORIGINS,
   FOOD_STATUSES,

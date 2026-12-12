@@ -1,4 +1,5 @@
 import type { MealieNutrition, MealieRecipe } from "../types/mealie.ts"
+import { applyCaloriesAdjustment, readCaloriesAdjustment } from "./calorieAdjustment.ts"
 import { isNutritionPerServing } from "./nutritionCoverage.ts"
 import { getRecipeServings } from "./servings.ts"
 
@@ -29,7 +30,8 @@ function perServingFactor(recipe: Pick<MealieRecipe, "extras" | "recipeServings"
 
 /**
  * Nutrition pour le nombre de portions choisi. Les nutritions anciennes sont
- * des totaux de recette : elles sont d'abord ramenées à une portion.
+ * des totaux de recette : elles sont d'abord ramenées à une portion. Les
+ * calories tiennent compte de l'ajustement manuel en % de la recette.
  */
 export function nutritionForServings(
   recipe: Pick<MealieRecipe, "nutrition" | "extras" | "recipeServings" | "recipeYieldQuantity" | "recipeYield">,
@@ -37,10 +39,13 @@ export function nutritionForServings(
 ): DisplayedNutrition {
   const nutrition: MealieNutrition = recipe.nutrition ?? {}
   const factor = perServingFactor(recipe) * (servings > 0 ? servings : 1)
+  const adjustment = readCaloriesAdjustment(recipe)
   const result: DisplayedNutrition = {}
   for (const { field } of NUTRITION_FACTS) {
-    const value = parseNutritionNumber(nutrition[field])
-    if (value !== null) result[field] = Math.round(value * factor * 10) / 10
+    const raw = parseNutritionNumber(nutrition[field])
+    if (raw === null) continue
+    const value = field === "calories" ? applyCaloriesAdjustment(raw, adjustment) : raw
+    result[field] = Math.round(value * factor * 10) / 10
   }
   return result
 }

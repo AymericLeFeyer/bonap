@@ -24,7 +24,7 @@ RUN npm install --production
 # Stage 3 — Serve with HA base image
 FROM ${BUILD_FROM}
 
-RUN apk add --no-cache nginx gettext jq nodejs unzip
+RUN apk add --no-cache nginx gettext jq nodejs libarchive-tools
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY --from=marmiton-builder /proxy/node_modules /proxy/node_modules

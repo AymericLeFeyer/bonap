@@ -2,6 +2,7 @@ import type { NutritionEstimate } from "../../../domain/nutrition/entities/Nutri
 import type { IRecipeRepository } from "../../../domain/recipe/repositories/IRecipeRepository.ts"
 import type { MealieRecipe } from "../../../shared/types/mealie.ts"
 import { micronutrientsToStore } from "../../../shared/utils/micronutrients.ts"
+import { nutritionForServings } from "../../../shared/utils/nutritionDisplay.ts"
 import type { EstimateRecipeNutritionUseCase } from "./EstimateRecipeNutritionUseCase.ts"
 
 export interface SavedRecipeNutrition {
@@ -37,6 +38,12 @@ export class SaveRecipeNutritionUseCase {
       perServing: true,
       micronutrients: micronutrientsToStore(estimate.micronutrients),
     })
-    return { estimate, recipe: updated }
+    // Tag calorie-N à jour tout de suite (tri et filtre calories de la liste,
+    // qui ne reçoit pas la nutrition), ajustement manuel compris.
+    const caloriesPerServing = nutritionForServings(updated, 1).calories
+    const tagged = caloriesPerServing === undefined
+      ? updated
+      : await this.recipeRepository.updateCalorieTags(recipe.slug, caloriesPerServing).catch(() => updated)
+    return { estimate, recipe: tagged }
   }
 }

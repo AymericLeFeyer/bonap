@@ -155,6 +155,7 @@ export function RecipeFilters({
                     <option value="totalTime">Temps total</option>
                     <option value="prepTime">Préparation</option>
                     <option value="performTime">Cuisson</option>
+                    <option value="calories">Calories</option>
                 </select>
 
                 {/* ===================== */}

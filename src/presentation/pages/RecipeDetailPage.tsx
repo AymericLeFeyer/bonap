@@ -71,6 +71,11 @@ import { nutritionForServings } from "../../shared/utils/nutritionDisplay.ts"
 import { micronutrientsForServings } from "../../shared/utils/micronutrients.ts"
 import { MicronutrientList } from "../components/nutrition/MicronutrientList.tsx"
 import { NutritionFactBadges } from "../components/nutrition/NutritionFactBadges.tsx"
+import { CaloriesAdjustmentControl } from "../components/nutrition/CaloriesAdjustmentControl.tsx"
+import { RecipeDetailsAiDialog } from "../components/RecipeDetailsAiDialog.tsx"
+import { draftToFormPatch, lacksRecipeDetails } from "../../shared/utils/recipeDetailsDraft.ts"
+import type { RecipeDetailsDraft } from "../../domain/recipe/services/IRecipeDetailsSource.ts"
+import { readCaloriesAdjustment } from "../../shared/utils/calorieAdjustment.ts"
 
 function buildFormData(recipe: MealieRecipe): RecipeFormData {
   const structured =
@@ -175,6 +180,7 @@ export function RecipeDetailPage() {
   const [removingImage, setRemovingImage] = useState(false)
   const [isDirty, setIsDirty] = useState(false)
   const [cookingMode, setCookingMode] = useState(false)
+  const [detailsAiOpen, setDetailsAiOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const handleDelete = async () => {
@@ -209,6 +215,12 @@ export function RecipeDetailPage() {
     setFormData((prev) => (prev ? { ...prev, ...partial } : prev))
     setIsDirty(true)
   }, [])
+
+  const applyDetailsDraft = (draft: RecipeDetailsDraft) => {
+    if (!formData) return
+    const partial = draftToFormPatch(formData, draft)
+    if (Object.keys(partial).length > 0) patch(partial)
+  }
 
   // ─── Image ─────────────────────────────────────────────────────────────────
 
@@ -848,6 +860,13 @@ export function RecipeDetailPage() {
                     coverage={readNutritionCoverage(recipe)}
                   />
                   {displayedMicronutrients && <MicronutrientList micronutrients={displayedMicronutrients} />}
+                  {recipe && (
+                    <CaloriesAdjustmentControl
+                      key={`${recipe.slug}:${readCaloriesAdjustment(recipe)}`}
+                      recipe={recipe}
+                      onSaved={setRecipe}
+                    />
+                  )}
                 </div>
               )}
 
@@ -869,18 +888,43 @@ export function RecipeDetailPage() {
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-heading text-lg font-bold tracking-tight">Ingrédients</h2>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={addIngredient}
-                  disabled={saving}
-                  className="gap-1.5"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Ajouter
-                </Button>
+                <div className="flex items-center gap-2">
+                  {lacksRecipeDetails(formData) && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setDetailsAiOpen(true)}
+                      disabled={saving}
+                      className="gap-1.5"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Compléter avec l'IA
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={addIngredient}
+                    disabled={saving}
+                    className="gap-1.5"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Ajouter
+                  </Button>
+                </div>
               </div>
+              <RecipeDetailsAiDialog
+                open={detailsAiOpen}
+                onOpenChange={setDetailsAiOpen}
+                request={{
+                  name: formData.name,
+                  description: formData.description,
+                  servings: Number.parseInt(formData.recipeYield ?? "", 10) || undefined,
+                }}
+                onUse={applyDetailsDraft}
+              />
 
               <div className="hidden sm:grid sm:grid-cols-[16px_70px_1fr_1fr_1.5fr_32px] sm:gap-2 sm:items-center px-1">
                 <span />

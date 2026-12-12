@@ -1,5 +1,6 @@
 import type { MealieMealPlan, MealieRecipe } from "../types/mealie.ts"
 import { getCaloriesFromTags } from "./calorie.ts"
+import { applyCaloriesAdjustment, readCaloriesAdjustment } from "./calorieAdjustment.ts"
 import { getRecipeServings } from "./servings.ts"
 import { isNutritionPerServing, isNutritionPlannable } from "./nutritionCoverage.ts"
 import { recipeHasCourse } from "./course.ts"
@@ -102,7 +103,11 @@ function getNutritionProfile(recipe: MealieRecipe): NutritionProfile {
 
   const scale = (v: number | null) => v !== null ? Math.round(v / divisor * 10) / 10 : null
 
-  const calories = parseNutritionValue(recipe.nutrition?.calories) ?? getCaloriesFromTags(recipe.tags)
+  // Le tag calorie-N est déjà ajusté (et par portion) : seul le calcul brut l'est ici.
+  const rawCalories = parseNutritionValue(recipe.nutrition?.calories)
+  const calories = rawCalories !== null
+    ? applyCaloriesAdjustment(rawCalories, readCaloriesAdjustment(recipe))
+    : getCaloriesFromTags(recipe.tags)
   return {
     calories: scale(calories),
     protein: scale(parseNutritionValue(recipe.nutrition?.proteinContent)),

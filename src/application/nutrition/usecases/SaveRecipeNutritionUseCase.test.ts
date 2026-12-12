@@ -19,9 +19,15 @@ function setup(estimate: Partial<NutritionEstimate>) {
     ...estimate,
   }
   const estimator = { execute: vi.fn().mockResolvedValue(full) } as unknown as EstimateRecipeNutritionUseCase
-  const updateNutrition = vi.fn().mockResolvedValue(recipe)
-  const repo = { updateNutrition } as unknown as IRecipeRepository
-  return { useCase: new SaveRecipeNutritionUseCase(estimator, repo), updateNutrition }
+  const saved = {
+    ...recipe,
+    nutrition: { calories: "500 kcal" },
+    extras: { nutritionPerServing: "true", nutritionCaloriesAdjustmentPct: "-10" },
+  } as MealieRecipe
+  const updateNutrition = vi.fn().mockResolvedValue(saved)
+  const updateCalorieTags = vi.fn().mockResolvedValue(saved)
+  const repo = { updateNutrition, updateCalorieTags } as unknown as IRecipeRepository
+  return { useCase: new SaveRecipeNutritionUseCase(estimator, repo), updateNutrition, updateCalorieTags }
 }
 
 describe("SaveRecipeNutritionUseCase", () => {
@@ -33,5 +39,11 @@ describe("SaveRecipeNutritionUseCase", () => {
     const micros = updateNutrition.mock.calls[0][2].micronutrients
     expect(micros.nutritionIronMg).toBe(6.5)
     expect(micros.nutritionIodineUg).toBeNull()
+  })
+
+  it("met à jour le tag calorie-N avec les calories ajustées", async () => {
+    const { useCase, updateCalorieTags } = setup({})
+    await useCase.execute(recipe)
+    expect(updateCalorieTags).toHaveBeenCalledWith("dal", 450)
   })
 })
