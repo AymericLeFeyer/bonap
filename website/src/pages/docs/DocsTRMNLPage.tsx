@@ -80,7 +80,7 @@ export default function DocsTRMNLPage() {
             <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Planning sur N jours (1–14, défaut 3)</span>
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: 0 }}>
-            Retourne les repas groupés par jour avec image, nom et créneau (déjeuner / dîner).
+            Retourne les repas groupés par jour (déjeuner et dîner toujours présents, « pas encore renseigné » si vide) avec image ou emoji, nom, calories par personne et heure du dernier rafraîchissement.
           </p>
         </div>
         <div style={{ padding: '1rem 1.25rem', borderRadius: '10px', background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
@@ -89,7 +89,7 @@ export default function DocsTRMNLPage() {
             <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Prochain repas prévu</span>
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: 0 }}>
-            Retourne le prochain repas à venir (aujourd'hui ou demain) avec image, ingrédients et instructions.
+            Retourne le prochain repas à venir (aujourd'hui ou demain) avec image ou emoji, calories, ingrédients et instructions.
           </p>
         </div>
       </div>

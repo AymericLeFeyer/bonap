@@ -36,19 +36,29 @@ Changer `days` pour afficher plus ou moins de jours (max 14). URL statique, jama
 
 ```json
 {
+  "refreshed_at": "12:07",
   "days": [
     {
       "date": "2026-03-28",
       "display": "Sam. 28 mars",
       "label": "Aujourd'hui",
       "meals": [
-        { "type": "lunch", "label": "Déjeuner", "name": "Poulet rôti" },
-        { "type": "dinner", "label": "Dîner", "name": "Salade niçoise" }
+        { "type": "lunch", "label": "Déjeuner", "empty": false, "name": "Poulet rôti",
+          "calories": 650, "calories_label": "650 kcal", "image_url": "http://mealie.local:9000/api/media/recipes/UUID/images/min-original.webp",
+          "emoji": "", "emoji_url": "", "others": ["Tarte aux pommes"] },
+        { "type": "dinner", "label": "Dîner", "empty": true, "name": "", "calories": null, "calories_label": "",
+          "image_url": "", "emoji": "", "emoji_url": "", "others": [] }
       ]
     }
   ]
 }
 ```
+
+- **Déjeuner et dîner sont toujours présents** : un créneau vide a `empty: true` et le template affiche « Pas encore renseigné » au lieu d'agrandir l'autre repas.
+- **Un repas par créneau** : le plat ; les entrées et desserts (`[c:…]` dans la note) sont dans `others`.
+- **Calories** : tag `calorie-N` de la recette (par portion) × taille de portion du repas (`[p:small]` −15 %, `[p:large]` +15 %), comme dans Bonap.
+- **Image** : seulement si la recette en a une. Sinon `emoji` = emoji choisi dans Bonap (`extras.bonap_emoji`) et `emoji_url` = son image Twemoji (l'écran n'a pas forcément de police emoji).
+- **`refreshed_at`** : heure de génération (fuseau `TZ`, défaut `Europe/Paris`), affichée entre parenthèses après la date.
 
 ---
 
@@ -71,6 +81,11 @@ URL statique. Le BFF calcule automatiquement le repas le plus proche selon l'heu
   "label": "Déjeuner",
   "date": "2026-03-28",
   "name": "Poulet rôti",
+  "refreshed_at": "12:07",
+  "calories": 650,
+  "calories_label": "650 kcal",
+  "emoji": "",
+  "emoji_url": "",
   "image_url": "http://mealie.local:9000/api/media/recipes/UUID/images/min-original.webp",
   "description": "...",
   "ingredients": ["200 g farine", "2 oeufs"],
@@ -79,5 +94,7 @@ URL statique. Le BFF calcule automatiquement le repas le plus proche selon l'heu
 ```
 
 > Si `empty: true`, le template affiche "Aucun repas prévu".
+
+> Après une mise à jour du BFF, recopier les templates de ce dossier dans les plugins TRMNL : les anciens restent compatibles mais n'affichent ni calories, ni emoji, ni heure.
 
 > L'image est chargée directement par le device TRMNL depuis `image_url`. Pour que ça fonctionne, le device doit être sur le même réseau que Mealie (ce qui est le cas pour un TRMNL BYOS en local).

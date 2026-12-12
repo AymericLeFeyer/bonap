@@ -1,7 +1,11 @@
 'use strict'
 
+// Dates et heures affichées à l'heure locale (le conteneur tourne en UTC par défaut).
+process.env.TZ ||= 'Europe/Paris'
+
 const express = require('express')
 const fs = require('fs')
+const { SLOT_HOURS, SLOT_LABELS, buildSlots, mealCalories, recipeEmoji, emojiImageUrl } = require('./meals')
 
 // --- Config ---
 // Si /data/options.json existe (HA addon), on lit les valeurs dedans
@@ -20,14 +24,18 @@ const MEALIE_TOKEN = process.env.MEALIE_TOKEN ?? ''
 const PORT = parseInt(process.env.PORT ?? '3001', 10)
 
 // --- Constants ---
-const SLOT_HOURS = { breakfast: 8, lunch: 12, dinner: 20 }
-const SLOT_LABELS = { breakfast: 'Petit-déjeuner', lunch: 'Déjeuner', dinner: 'Dîner' }
 const DAYS_FR = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi']
 const MONTHS_FR = ['jan.', 'fév.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sep.', 'oct.', 'nov.', 'déc.']
 
 // --- Helpers ---
+const pad = n => String(n).padStart(2, '0')
+
 function toDateStr(d) {
-  return d.toISOString().split('T')[0]
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+function formatTime(d) {
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 function addDays(d, n) {
@@ -67,6 +75,34 @@ async function fetchMealie(path) {
   return res.json()
 }
 
+// Recettes complètes (pour l'emoji des plats sans image : le planning ne renvoie pas les extras).
+// Clé slug, invalidée par dateUpdated.
+const recipeCache = new Map()
+
+async function fetchRecipe(summary) {
+  const cached = recipeCache.get(summary.slug)
+  if (cached && cached.dateUpdated === summary.dateUpdated) return cached.recipe
+  const recipe = await fetchMealie(`/api/recipes/${encodeURIComponent(summary.slug)}`)
+  recipeCache.set(summary.slug, { dateUpdated: summary.dateUpdated, recipe })
+  return recipe
+}
+
+async function fetchDetailsWithoutImage(meals) {
+  const summaries = new Map()
+  for (const m of meals) {
+    if (m.recipe?.slug && !m.recipe.image) summaries.set(m.recipe.slug, m.recipe)
+  }
+  const details = {}
+  await Promise.all([...summaries.values()].map(async r => {
+    try {
+      details[r.slug] = await fetchRecipe(r)
+    } catch (err) {
+      console.error('[BFF] recette', r.slug, err.message)
+    }
+  }))
+  return details
+}
+
 // --- App ---
 const app = express()
 
@@ -86,6 +122,7 @@ app.get('/planning', async (req, res) => {
       `/api/households/mealplans?page=1&perPage=-1&start_date=${startStr}&end_date=${endStr}`
     )
     const items = data.items ?? []
+    const details = await fetchDetailsWithoutImage(items)
 
     // Group meals by date
     const byDate = {}
@@ -98,16 +135,7 @@ app.get('/planning', async (req, res) => {
     for (let i = 0; i < days; i++) {
       const d = addDays(today, i)
       const dateStr = toDateStr(d)
-      const dayMeals = (byDate[dateStr] ?? [])
-        .sort((a, b) => (SLOT_HOURS[a.entryType] ?? 12) - (SLOT_HOURS[b.entryType] ?? 12))
-        .map(m => ({
-          type: m.entryType,
-          label: SLOT_LABELS[m.entryType] ?? m.entryType,
-          name: m.recipe?.name ?? m.title ?? '',
-          image_url: m.recipe?.id
-            ? `${MEALIE_URL}/api/media/recipes/${m.recipe.id}/images/min-original.webp`
-            : ''
-        }))
+      const dayMeals = buildSlots(byDate[dateStr] ?? [], { mealieUrl: MEALIE_URL, details })
 
       result.push({
         date: dateStr,
@@ -117,7 +145,7 @@ app.get('/planning', async (req, res) => {
       })
     }
 
-    res.json({ days: result })
+    res.json({ days: result, refreshed_at: formatTime(new Date()) })
   } catch (err) {
     console.error('[/planning]', err.message)
     res.status(500).json({ error: err.message })
@@ -157,7 +185,7 @@ app.get('/next_meal', async (req, res) => {
     }
 
     if (!next) {
-      return res.json({ empty: true })
+      return res.json({ empty: true, refreshed_at: formatTime(now) })
     }
 
     // mealplans ne contient pas recipeIngredient/recipeInstructions → fetch du détail
@@ -165,21 +193,29 @@ app.get('/next_meal', async (req, res) => {
     let recipe = base
     if (base.slug) {
       try {
-        recipe = await fetchMealie(`/api/recipes/${base.slug}`)
+        recipe = await fetchRecipe(base)
       } catch {
         // fallback sur les données partielles
       }
     }
 
+    const calories = mealCalories(next)
+    const hasImage = Boolean(recipe.id && (recipe.image ?? base.image))
+    const emoji = hasImage ? '' : recipeEmoji(recipe)
     res.json({
       empty: false,
+      refreshed_at: formatTime(now),
       type: next.entryType,
       label: SLOT_LABELS[next.entryType] ?? next.entryType,
       date: next.date,
       name: recipe.name ?? next.title ?? '',
-      image_url: recipe.id
+      image_url: hasImage
         ? `${MEALIE_URL}/api/media/recipes/${recipe.id}/images/min-original.webp`
         : '',
+      emoji,
+      emoji_url: emojiImageUrl(emoji),
+      calories,
+      calories_label: calories === null ? '' : `${calories} kcal`,
       description: recipe.description ?? '',
       ingredients: (recipe.recipeIngredient ?? []).map(formatIngredient).filter(Boolean),
       instructions: (recipe.recipeInstructions ?? []).map(s => s.text).filter(Boolean)

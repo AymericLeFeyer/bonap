@@ -17,11 +17,18 @@
     <div style="display: flex; align-items: center; gap: 14px; flex-shrink: 0;">
       {% if image_url != blank %}
       <img src="{{ image_url }}" style="width: 80px; height: 80px; object-fit: cover; border-radius: 8px; flex-shrink: 0;" />
+      {% elsif emoji_url != blank %}
+      <div style="width: 80px; height: 80px; border-radius: 8px; background: rgba(0,0,0,0.05); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+        <img src="{{ emoji_url }}" alt="{{ emoji }}" style="width: 52px; height: 52px; filter: grayscale(1) contrast(1.2);" />
+      </div>
       {% endif %}
-      <div style="min-width: 0;">
+      <div style="min-width: 0; flex: 1;">
         <div class="description" style="font-size: 12px; font-weight: 700; opacity: 0.45; text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 4px;">{{ label }}</div>
         <div class="title" style="font-size: 26px; font-weight: 800; line-height: 1.1; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">{{ name }}</div>
       </div>
+      {% if calories_label != blank %}
+      <div class="description" style="font-size: 16px; font-weight: 700; opacity: 0.6; white-space: nowrap; flex-shrink: 0;">{{ calories_label }}</div>
+      {% endif %}
     </div>
 
     <hr style="opacity: 0.12; margin: 0; flex-shrink: 0;">
@@ -68,6 +75,6 @@
   <div class="title_bar">
     <img class="image" src="https://raw.githubusercontent.com/AymericLeFeyer/bonap/main/public/bonap.png" />
     <div class="title">Prochain repas</div>
-    <div class="instance">{% if type == "lunch" %}Ce midi{% else %}Ce soir{% endif %}</div>
+    <div class="instance">{% if type == "lunch" %}Ce midi{% else %}Ce soir{% endif %}{% if refreshed_at %} <span style="opacity: 0.5;">({{ refreshed_at }})</span>{% endif %}</div>
   </div>
 </div>

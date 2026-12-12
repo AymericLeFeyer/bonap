@@ -12,30 +12,49 @@
           <!-- En-tête du jour -->
           <div class="title" style="font-size: 20px; font-weight: 800; line-height: 1.1; margin-bottom: 4px; {% if day.label == "Aujourd'hui" %}text-decoration: underline;{% endif %}">{{ day.label }}</div>
 
-          {% if day.meals.size == 0 %}
-            <div class="description" style="font-size: 12px; opacity: 0.25; font-style: italic;">Rien de planifié</div>
-          {% else %}
-            {% for meal in day.meals %}
-            <div style="flex: 1; display: flex; flex-direction: column; gap: 5px; min-height: 0; {% unless forloop.last %}padding-bottom: 8px; border-bottom: 1px solid rgba(0,0,0,0.06);{% endunless %}">
+          {% for meal in day.meals %}
+          <div style="flex: 1; width: 100%; display: flex; flex-direction: column; gap: 5px; min-height: 0; {% unless forloop.last %}padding-bottom: 8px; border-bottom: 1px solid rgba(0,0,0,0.06);{% endunless %}">
 
-              <!-- Image -->
+            {% if meal.empty %}
+
+              <!-- Créneau pas encore renseigné -->
+              <div style="flex: 1; width: 100%; box-sizing: border-box; min-height: 0; border-radius: 5px; border: 2px dashed rgba(0,0,0,0.2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;">
+                <svg xmlns="http://www.w3.org/2000/svg" style="width: 22px; opacity: 0.35;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+                </svg>
+                <span class="description" style="font-size: 12px; opacity: 0.45; font-style: italic;">Pas encore renseigné</span>
+              </div>
+
+            {% else %}
+
+              <!-- Image, sinon emoji de la recette, sinon icône -->
               {% if meal.image_url != "" %}
                 <img src="{{ meal.image_url }}"
                      style="width: 100%; flex: 1; min-height: 0; object-fit: cover; border-radius: 5px; display: block;" />
               {% else %}
-                <div style="flex: 1; min-height: 0; border-radius: 5px; background: rgba(0,0,0,0.05); display: flex; align-items: center; justify-content: center;">
-                  <svg xmlns="http://www.w3.org/2000/svg" style="width: 28px; opacity: 0.15;" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M11 9H9V2H7V9H5V2H3V9C3 11.12 4.66 12.84 6.75 12.97V22H9.25V12.97C11.34 12.84 13 11.12 13 9V2H11V9ZM16 6V14H18.5V22H21V2C18.24 2 16 4.24 16 6Z"/>
-                  </svg>
+                <div style="flex: 1; width: 100%; min-height: 0; border-radius: 5px; background: rgba(0,0,0,0.05); display: flex; align-items: center; justify-content: center; overflow: hidden;">
+                  {% if meal.emoji_url != "" %}
+                    <img src="{{ meal.emoji_url }}" alt="{{ meal.emoji }}" style="height: 60%; max-height: 72px; filter: grayscale(1) contrast(1.2);" />
+                  {% else %}
+                    <svg xmlns="http://www.w3.org/2000/svg" style="width: 28px; opacity: 0.15;" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M11 9H9V2H7V9H5V2H3V9C3 11.12 4.66 12.84 6.75 12.97V22H9.25V12.97C11.34 12.84 13 11.12 13 9V2H11V9ZM16 6V14H18.5V22H21V2C18.24 2 16 4.24 16 6Z"/>
+                    </svg>
+                  {% endif %}
                 </div>
               {% endif %}
 
-              <!-- Nom -->
-              <div class="title" style="font-size: 13px; font-weight: 700; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">{{ meal.name }}</div>
+              <!-- Nom à gauche, calories à droite -->
+              <div style="display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0;">
+                <div class="title" style="font-size: 13px; font-weight: 700; line-height: 1.25; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">{{ meal.name }}{% if meal.others.size > 0 %}<span style="font-weight: 400; opacity: 0.55;"> + {{ meal.others | join: ", " }}</span>{% endif %}</div>
+                {% if meal.calories_label != "" %}
+                <div class="description" style="font-size: 12px; font-weight: 600; opacity: 0.6; white-space: nowrap; flex-shrink: 0;">{{ meal.calories_label }}</div>
+                {% endif %}
+              </div>
 
-            </div>
-            {% endfor %}
-          {% endif %}
+            {% endif %}
+
+          </div>
+          {% endfor %}
 
         </div>
       </div>
@@ -48,6 +67,6 @@
   <div class="title_bar">
     <img class="image" src="https://raw.githubusercontent.com/AymericLeFeyer/bonap/main/public/bonap.png" />
     <div class="title">Planning repas</div>
-    <div class="instance">{{ days[0].display }}</div>
+    <div class="instance">{{ days[0].display }}{% if refreshed_at %} <span style="opacity: 0.5;">({{ refreshed_at }})</span>{% endif %}</div>
   </div>
 </div>
