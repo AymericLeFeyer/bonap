@@ -13,6 +13,11 @@ updates:
     commit-message:
       prefix: "chore(deps)"
       include: "scope"
+    ignore:
+      # typescript-eslint 8.x exige typescript < 7 : le bump 7.x casse
+      # `npm ci` (ERESOLVE, PR #211). À retirer quand typescript-eslint le supporte.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       react:
         patterns:
