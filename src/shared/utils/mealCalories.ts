@@ -15,17 +15,31 @@ export const PORTION_LABELS: Record<PortionSize, string> = {
   large: "Grande portion",
 }
 
+/**
+ * Repas pris à l'extérieur (recettes Mealie « Resto » et « On est invités ») :
+ * pas d'ingrédients donc pas de calories calculées ; on compte une valeur
+ * forfaitaire, en général on y mange beaucoup.
+ */
+export const EATING_OUT_SLUGS: readonly string[] = ["resto", "on-est-invites"]
+export const EATING_OUT_KCAL = 1500
+
+function baseCalories(recipe: MealieMealPlan["recipe"]): number | null {
+  const fromTags = getCaloriesFromTags(recipe?.tags)
+  if (fromTags !== null) return fromTags
+  return recipe?.slug && EATING_OUT_SLUGS.includes(recipe.slug) ? EATING_OUT_KCAL : null
+}
+
 export function getMealPortion(meal: Pick<MealieMealPlan, "text">): PortionSize {
   return decodeMealText(meal.text).portion ?? "normal"
 }
 
 /**
  * Kcal réellement mangées par personne pour ce repas : tag `calorie-N` de la
- * recette (déjà par portion et ajusté) × facteur de taille de portion.
- * null si la recette n'a pas de calories.
+ * recette (déjà par portion et ajusté), ou forfait des repas à l'extérieur,
+ * × facteur de taille de portion. null si la recette n'a pas de calories.
  */
 export function getMealCalories(meal: Pick<MealieMealPlan, "text" | "recipe">): number | null {
-  const base = getCaloriesFromTags(meal.recipe?.tags)
+  const base = baseCalories(meal.recipe)
   if (base === null) return null
   return Math.round(base * PORTION_FACTORS[getMealPortion(meal)])
 }

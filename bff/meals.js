@@ -9,6 +9,9 @@ const SLOT_LABELS = { breakfast: 'Petit-déjeuner', lunch: 'Déjeuner', side: 'A
 const DEFAULT_SLOTS = ['lunch', 'dinner']
 const COURSE_ORDER = { entree: 0, plat: 1, dessert: 2 }
 const PORTION_FACTORS = { small: 0.85, normal: 1, large: 1.15 }
+/** Repas à l'extérieur : forfait kcal (miroir de EATING_OUT_* dans mealCalories.ts). */
+const EATING_OUT_SLUGS = ['resto', 'on-est-invites']
+const EATING_OUT_KCAL = 1500
 const EMOJI_KEY = 'bonap_emoji'
 
 /** Place dans le repas ([c:…]) et taille de portion ([p:…]) écrites par Bonap dans la note. */
@@ -32,12 +35,13 @@ function decodeMealText(text) {
   return { course, portion, note: rest.trim() }
 }
 
-/** Kcal par portion (tag calorie-N) × taille de portion ; null si inconnues. */
+/** Kcal par portion (tag calorie-N, ou forfait resto / invités) × taille de portion ; null si inconnues. */
 function mealCalories(meal) {
   const tag = (meal.recipe?.tags ?? []).find(t => t.slug?.startsWith('calorie-'))
-  if (!tag) return null
-  const base = Number(tag.slug.slice('calorie-'.length))
-  if (!Number.isFinite(base)) return null
+  const base = tag
+    ? Number(tag.slug.slice('calorie-'.length))
+    : EATING_OUT_SLUGS.includes(meal.recipe?.slug) ? EATING_OUT_KCAL : null
+  if (base === null || !Number.isFinite(base)) return null
   return Math.round(base * PORTION_FACTORS[decodeMealText(meal.text).portion])
 }
 

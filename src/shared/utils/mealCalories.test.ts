@@ -28,6 +28,14 @@ describe("getMealCalories", () => {
     expect(getMealCalories(meal("[s:2][p:large]", 600))).toBe(690)
   })
 
+  it("compte 1500 kcal forfaitaires au resto / chez des amis, avec la portion", () => {
+    const out = (slug: string, text?: string) =>
+      ({ text, recipe: { id: slug, slug, name: slug, tags: [] } as unknown as MealieRecipe })
+    expect(getMealCalories(out("resto"))).toBe(1500)
+    expect(getMealCalories(out("on-est-invites", "[p:large]"))).toBe(1725)
+    expect(getMealCalories(out("resto", "[p:small]"))).toBe(1275)
+  })
+
   it("renvoie null sans tag calorie", () => {
     expect(getMealCalories(meal("[p:large]"))).toBeNull()
     expect(getMealCalories({ text: "", recipe: undefined })).toBeNull()

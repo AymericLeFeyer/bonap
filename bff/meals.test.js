@@ -21,6 +21,11 @@ test('mealCalories applique la taille de portion', () => {
   assert.equal(mealCalories({ recipe: recipe({ tags: [] }), text: '' }), null)
 })
 
+test('mealCalories compte 1500 kcal au resto / chez des amis', () => {
+  assert.equal(mealCalories({ recipe: recipe({ slug: 'resto', tags: [] }), text: '' }), 1500)
+  assert.equal(mealCalories({ recipe: recipe({ slug: 'on-est-invites', tags: [] }), text: '[p:large]' }), 1725)
+})
+
 test('emojiImageUrl donne le fichier Twemoji', () => {
   assert.match(emojiImageUrl('🥚'), /\/1f95a\.svg$/)
   assert.match(emojiImageUrl('🍽️'), /\/1f37d\.svg$/)
