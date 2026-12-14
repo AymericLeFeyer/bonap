@@ -87,20 +87,54 @@ async function fetchRecipe(summary) {
   return recipe
 }
 
-async function fetchDetailsWithoutImage(meals) {
-  const summaries = new Map()
-  for (const m of meals) {
-    if (m.recipe?.slug && !m.recipe.image) summaries.set(m.recipe.slug, m.recipe)
+function recipeImageUrl(id) {
+  return `${MEALIE_URL}/api/media/recipes/${id}/images/min-original.webp`
+}
+
+// Existence du fichier image, clé id + dateUpdated. Le champ `image` de Mealie
+// vaut souvent null alors que l'image existe : on interroge le fichier.
+// HEAD renvoie 404 sur Mealie, d'où un GET limité au premier octet.
+const imageCache = new Map()
+
+async function recipeHasImage(recipe) {
+  if (!recipe?.id) return false
+  if (recipe.image) return true
+  const key = `${recipe.id}|${recipe.dateUpdated ?? ''}`
+  if (imageCache.has(key)) return imageCache.get(key)
+  let ok = false
+  try {
+    const res = await fetch(recipeImageUrl(recipe.id), {
+      headers: { Authorization: `Bearer ${MEALIE_TOKEN}`, Range: 'bytes=0-0' },
+    })
+    ok = res.ok && (res.headers.get('content-type') ?? '').startsWith('image/')
+    await res.body?.cancel()
+  } catch (err) {
+    console.error('[BFF] image', recipe.id, err.message)
+    return false // pas mis en cache : on réessaiera
   }
+  imageCache.set(key, ok)
+  return ok
+}
+
+/** Ids des recettes ayant une image + détails (emoji) de celles qui n'en ont pas. */
+async function resolveVisuals(meals) {
+  const recipes = new Map()
+  for (const m of meals) if (m.recipe?.id) recipes.set(m.recipe.id, m.recipe)
+  const imageIds = new Set()
   const details = {}
-  await Promise.all([...summaries.values()].map(async r => {
+  await Promise.all([...recipes.values()].map(async r => {
+    if (await recipeHasImage(r)) {
+      imageIds.add(r.id)
+      return
+    }
+    if (!r.slug) return
     try {
       details[r.slug] = await fetchRecipe(r)
     } catch (err) {
       console.error('[BFF] recette', r.slug, err.message)
     }
   }))
-  return details
+  return { imageIds, details }
 }
 
 // --- App ---
@@ -122,7 +156,7 @@ app.get('/planning', async (req, res) => {
       `/api/households/mealplans?page=1&perPage=-1&start_date=${startStr}&end_date=${endStr}`
     )
     const items = data.items ?? []
-    const details = await fetchDetailsWithoutImage(items)
+    const { imageIds, details } = await resolveVisuals(items)
 
     // Group meals by date
     const byDate = {}
@@ -135,7 +169,7 @@ app.get('/planning', async (req, res) => {
     for (let i = 0; i < days; i++) {
       const d = addDays(today, i)
       const dateStr = toDateStr(d)
-      const dayMeals = buildSlots(byDate[dateStr] ?? [], { mealieUrl: MEALIE_URL, details })
+      const dayMeals = buildSlots(byDate[dateStr] ?? [], { mealieUrl: MEALIE_URL, details, imageIds })
 
       result.push({
         date: dateStr,
@@ -200,7 +234,7 @@ app.get('/next_meal', async (req, res) => {
     }
 
     const calories = mealCalories(next)
-    const hasImage = Boolean(recipe.id && (recipe.image ?? base.image))
+    const hasImage = await recipeHasImage({ ...base, ...recipe, image: recipe.image ?? base.image })
     const emoji = hasImage ? '' : recipeEmoji(recipe)
     res.json({
       empty: false,
@@ -209,9 +243,7 @@ app.get('/next_meal', async (req, res) => {
       label: SLOT_LABELS[next.entryType] ?? next.entryType,
       date: next.date,
       name: recipe.name ?? next.title ?? '',
-      image_url: hasImage
-        ? `${MEALIE_URL}/api/media/recipes/${recipe.id}/images/min-original.webp`
-        : '',
+      image_url: hasImage ? recipeImageUrl(recipe.id) : '',
       emoji,
       emoji_url: emojiImageUrl(emoji),
       calories,

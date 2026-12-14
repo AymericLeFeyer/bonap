@@ -34,9 +34,9 @@
               {% else %}
                 <div style="flex: 1; width: 100%; min-height: 0; border-radius: 5px; background: rgba(0,0,0,0.05); display: flex; align-items: center; justify-content: center; overflow: hidden;">
                   {% if meal.emoji_url != "" %}
-                    <img src="{{ meal.emoji_url }}" alt="{{ meal.emoji }}" style="height: 60%; max-height: 72px; filter: grayscale(1) contrast(1.2);" />
+                    <img src="{{ meal.emoji_url }}" alt="{{ meal.emoji }}" style="height: 60%; max-height: 72px; filter: grayscale(1) contrast(1.6) brightness(0.85) drop-shadow(1px 0 0 #000) drop-shadow(-1px 0 0 #000) drop-shadow(0 1px 0 #000) drop-shadow(0 -1px 0 #000);" />
                   {% else %}
-                    <svg xmlns="http://www.w3.org/2000/svg" style="width: 28px; opacity: 0.15;" viewBox="0 0 24 24" fill="currentColor">
+                    <svg xmlns="http://www.w3.org/2000/svg" style="width: 28px; opacity: 0.5;" viewBox="0 0 24 24" fill="currentColor">
                       <path d="M11 9H9V2H7V9H5V2H3V9C3 11.12 4.66 12.84 6.75 12.97V22H9.25V12.97C11.34 12.84 13 11.12 13 9V2H11V9ZM16 6V14H18.5V22H21V2C18.24 2 16 4.24 16 6Z"/>
                     </svg>
                   {% endif %}
@@ -47,7 +47,7 @@
               <div style="display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0;">
                 <div class="title" style="font-size: 13px; font-weight: 700; line-height: 1.25; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">{{ meal.name }}{% if meal.others.size > 0 %}<span style="font-weight: 400; opacity: 0.55;"> + {{ meal.others | join: ", " }}</span>{% endif %}</div>
                 {% if meal.calories_label != "" %}
-                <div class="description" style="font-size: 12px; font-weight: 600; opacity: 0.6; white-space: nowrap; flex-shrink: 0;">{{ meal.calories_label }}</div>
+                <div class="description" style="font-size: 13px; font-weight: 800; color: #000; white-space: nowrap; flex-shrink: 0;">{{ meal.calories_label }}</div>
                 {% endif %}
               </div>
 

@@ -51,3 +51,12 @@ test('buildSlots : emoji pour un plat sans image, plat avant dessert', () => {
   assert.equal(lunch.calories, null)
   assert.deepEqual(lunch.others, ['Tarte'])
 })
+
+test('buildSlots : image trouvée dans Mealie même si le champ image est null', () => {
+  const meals = [{ entryType: 'lunch', text: '', recipe: recipe({ image: null }) }]
+  const [withFile] = buildSlots(meals, { mealieUrl: 'http://m', imageIds: new Set(['r1']) })
+  assert.equal(withFile.image_url, 'http://m/api/media/recipes/r1/images/min-original.webp')
+  const [noFile] = buildSlots(meals, { mealieUrl: 'http://m', imageIds: new Set(), details: { poulet: { extras: { bonap_emoji: '🥚' } } } })
+  assert.equal(noFile.image_url, '')
+  assert.equal(noFile.emoji, '🥚')
+})

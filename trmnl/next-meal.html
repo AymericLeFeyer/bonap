@@ -19,7 +19,7 @@
       <img src="{{ image_url }}" style="width: 80px; height: 80px; object-fit: cover; border-radius: 8px; flex-shrink: 0;" />
       {% elsif emoji_url != blank %}
       <div style="width: 80px; height: 80px; border-radius: 8px; background: rgba(0,0,0,0.05); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-        <img src="{{ emoji_url }}" alt="{{ emoji }}" style="width: 52px; height: 52px; filter: grayscale(1) contrast(1.2);" />
+        <img src="{{ emoji_url }}" alt="{{ emoji }}" style="width: 52px; height: 52px; filter: grayscale(1) contrast(1.6) brightness(0.85) drop-shadow(1px 0 0 #000) drop-shadow(-1px 0 0 #000) drop-shadow(0 1px 0 #000) drop-shadow(0 -1px 0 #000);" />
       </div>
       {% endif %}
       <div style="min-width: 0; flex: 1;">
@@ -27,7 +27,7 @@
         <div class="title" style="font-size: 26px; font-weight: 800; line-height: 1.1; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">{{ name }}</div>
       </div>
       {% if calories_label != blank %}
-      <div class="description" style="font-size: 16px; font-weight: 700; opacity: 0.6; white-space: nowrap; flex-shrink: 0;">{{ calories_label }}</div>
+      <div class="description" style="font-size: 17px; font-weight: 800; color: #000; white-space: nowrap; flex-shrink: 0;">{{ calories_label }}</div>
       {% endif %}
     </div>
 

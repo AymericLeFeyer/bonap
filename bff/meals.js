@@ -66,8 +66,11 @@ function mealName(meal) {
  * présents (empty: true si rien n'est prévu). Le repas principal d'un créneau
  * est le plat ; les entrées / desserts sont listés à part.
  * `details` : slug → recette complète (pour l'emoji des plats sans image).
+ * `imageIds` : ids des recettes dont l'image existe vraiment dans Mealie (le
+ * champ `image` vaut souvent null même quand le fichier est là). Absent = on
+ * se fie au champ `image`.
  */
-function buildSlots(meals, { mealieUrl, details = {} } = {}) {
+function buildSlots(meals, { mealieUrl, details = {}, imageIds } = {}) {
   const bySlot = {}
   for (const slot of DEFAULT_SLOTS) bySlot[slot] = []
   for (const meal of meals) (bySlot[meal.entryType] ??= []).push(meal)
@@ -84,7 +87,7 @@ function buildSlots(meals, { mealieUrl, details = {} } = {}) {
       }
       const main = (entries.find(e => e.course === 'plat') ?? entries[0]).meal
       const recipe = main.recipe ?? {}
-      const hasImage = Boolean(recipe.id && recipe.image)
+      const hasImage = Boolean(recipe.id && (imageIds ? imageIds.has(recipe.id) : recipe.image))
       const emoji = hasImage ? '' : recipeEmoji(details[recipe.slug])
       const calories = mealCalories(main)
       return {
