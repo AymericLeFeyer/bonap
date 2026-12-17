@@ -9,6 +9,7 @@ const { promisify } = require('util')
 const { safeRequest, assertUrlAllowed, BlockedAddressError } = require('./bff-net-guard.cjs')
 const { sanitizeSettings, validateSettingsPatch } = require('./bff-settings.cjs')
 const { normalizeFoodKey } = require('./bff-nutrition-text.cjs')
+const { isCompleteRecipe, mergeRecipes, recipeTextForLlm } = require('./bff-recipe-import.cjs')
 const { MAX_PATCHES_PER_REQUEST, createFoodStore, validateFoodPatch } = require('./bff-nutrition-foods.cjs')
 const {
   buildCiqualIndex,
@@ -1347,11 +1348,20 @@ app.get('/marmiton/fetch-recipe', async (req, res) => {
       }
     }
 
+    // JSON-LD incomplet (sans étapes ou presque sans ingrédients, issue #207) :
+    // on le garde comme base et on cherche le reste avec les autres méthodes.
+    let partial = null
+    if (schema && !isCompleteRecipe(schema)) {
+      partial = schema.name ? schema : null
+      schema = null
+    }
+    const finish = (found) => mergeRecipes(partial, found)
+
     // ② Dedicated extraction for marieclaire.fr (fast, no LLM)
     if (!schema) {
       const marieClaire = extractRecipeMarieClaire(html, rawUrl)
       if (marieClaire) {
-        return res.json({ schema: marieClaire, text: '', ollamaError: null })
+        return res.json({ schema: finish(marieClaire), text: '', ollamaError: null })
       }
     }
 
@@ -1359,7 +1369,7 @@ app.get('/marmiton/fetch-recipe', async (req, res) => {
     if (!schema) {
       const femina = extractRecipeFemina(html, rawUrl)
       if (femina) {
-        return res.json({ schema: femina, text: '', ollamaError: null })
+        return res.json({ schema: finish(femina), text: '', ollamaError: null })
       }
     }
 
@@ -1367,15 +1377,18 @@ app.get('/marmiton/fetch-recipe', async (req, res) => {
     if (!schema) {
       const gustave = extractRecipeGustave(html, rawUrl)
       if (gustave) {
-        return res.json({ schema: gustave, text: '', ollamaError: null })
+        return res.json({ schema: finish(gustave), text: '', ollamaError: null })
       }
     }
 
     // ⑤ Heuristic extraction for legacy pages without schema (fast, no LLM)
-    if (!schema) {
+    // Heuristique générique : seulement sans données structurées. Sur une base
+    // partielle elle démarre au premier verbe reconnu et tronque les étapes
+    // (issue #207) : mieux vaut laisser l'IA ou Mealie lire la page.
+    if (!schema && !partial) {
       const heur = extractRecipeHeuristic(html, rawUrl)
       if (heur) {
-        return res.json({ schema: heur, text: '', ollamaError: null })
+        return res.json({ schema: finish(heur), text: '', ollamaError: null })
       }
     }
 
@@ -1386,10 +1399,7 @@ app.get('/marmiton/fetch-recipe', async (req, res) => {
       .replace(/<[^>]+>/g, ' ')
       .replace(/\s{2,}/g, ' ')
       .trim()
-    const keywordRe = /ingr[eé]dient|pr[eé]paration|[eé]tape|recette|portions?|personnes?/i
-    const matchIdx = fullText.search(keywordRe)
-    const start = Math.max(0, matchIdx > 200 ? matchIdx - 200 : 0)
-    const text = fullText.slice(start, start + 2500)
+    const text = recipeTextForLlm(fullText)
 
     // ⑦ If no schema and Ollama is configured, call it server-side (avoids nginx timeout)
     if (!schema && effectiveOllamaUrl && effectiveOllamaModel) {
@@ -1397,8 +1407,8 @@ app.get('/marmiton/fetch-recipe', async (req, res) => {
       const ollamaResult = await callOllamaServerSide(effectiveOllamaUrl, effectiveOllamaModel, text, ollamaFromEnv)
       const llmResult = ollamaResult.data
       const ollamaError = ollamaResult.error
-      if (llmResult && llmResult.name) {
-          schema = {
+      if (llmResult && (llmResult.name || partial)) {
+          schema = finish({
             name: llmResult.name ?? '',
             ingredients: llmResult.ingredients ?? [],
             steps: llmResult.steps ?? [],
@@ -1407,13 +1417,17 @@ app.get('/marmiton/fetch-recipe', async (req, res) => {
             prepTime: llmResult.prepTime ?? '',
             cookTime: llmResult.cookTime ?? '',
             totalTime: llmResult.totalTime ?? '',
-          }
+          })
       }
-      return res.json({ schema, text, ollamaError })
+      if (schema && !isCompleteRecipe(schema)) {
+        return res.json({ schema: null, partial: schema, text, ollamaError: ollamaError || 'recette incomplète' })
+      }
+      return res.json({ schema, partial, text, ollamaError })
     }
 
-    // text is still returned for browser-side LLM fallback (e.g. Anthropic, OpenAI)
-    res.json({ schema, text })
+    // text is still returned for browser-side LLM fallback (e.g. Anthropic, OpenAI).
+    // `partial` = données structurées incomplètes, à compléter côté navigateur.
+    res.json({ schema, partial, text })
   } catch (e) {
     if (e instanceof BlockedAddressError) return res.status(400).json({ error: e.message })
     console.error('[Bonap BFF] fetch-recipe error:', e.message)

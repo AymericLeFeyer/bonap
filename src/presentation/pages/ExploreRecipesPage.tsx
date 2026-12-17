@@ -13,6 +13,7 @@ import { llmChat } from "../../infrastructure/llm/LLMService.ts"
 import { llmConfigService } from "../../infrastructure/llm/LLMConfigService.ts"
 import type { RecipeFormIngredient, MealieRecipe } from "../../shared/types/mealie.ts"
 import { parseIngredientRegex } from "../../shared/utils/ingredientParser.ts"
+import { isCompleteImportedRecipe, mergeImportedRecipe } from "../../shared/utils/recipeImport.ts"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -299,6 +300,17 @@ Réponds UNIQUEMENT avec un tableau JSON valide de cette forme exacte, sans mark
 }
 // ─── URL import (étape 1 : récupération + extraction JSON-LD ou LLM) ─────────────────────
 
+/** La page déclare une recette incomplète (sans étapes) et rien n'a pu la compléter. */
+class IncompleteRecipeError extends Error {
+  readonly partial: ExternalRecipe
+  constructor(message: string, partial: ExternalRecipe) {
+    super(message)
+    this.partial = partial
+  }
+}
+
+const INCOMPLETE_MESSAGE = 'La page ne donne pas les étapes de la recette.'
+
 async function fetchAndParseRecipeUrl(url: string): Promise<ExternalRecipe> {
   const base = `${getIngressBasename()}/api/bonap/marmiton`
 
@@ -321,13 +333,37 @@ async function fetchAndParseRecipeUrl(url: string): Promise<ExternalRecipe> {
     const err = await res.json().catch(() => ({ error: res.statusText })) as { error?: string }
     throw new Error((err.error && err.error.trim()) || `Erreur ${res.status}`)
   }
-  const data = await res.json() as { schema: (ExternalRecipe & { marmitonUrl?: string }) | null; text: string; ollamaError?: string }
+  const data = await res.json() as {
+    schema: (ExternalRecipe & { marmitonUrl?: string }) | null
+    partial?: Partial<ExternalRecipe> | null
+    text: string
+    ollamaError?: string
+  }
 
   // ① Schema trouvé (JSON-LD direct ou Ollama serveur-side via le proxy)
   if (data.schema && data.schema.name) return { ...data.schema, marmitonUrl: url }
 
+  // JSON-LD sans étapes (issue #207) : base à compléter par l'IA ou par Mealie.
+  const partial: ExternalRecipe | null = data.partial?.name
+    ? {
+        name: data.partial.name,
+        ingredients: data.partial.ingredients ?? [],
+        steps: data.partial.steps ?? [],
+        tags: data.partial.tags ?? [],
+        imageUrl: data.partial.imageUrl ?? '',
+        marmitonUrl: url,
+        prepTime: data.partial.prepTime ?? '',
+        cookTime: data.partial.cookTime ?? '',
+        totalTime: data.partial.totalTime ?? '',
+        recipeYield: data.partial.recipeYield ?? '',
+      }
+    : null
+
   // ② Fallback : LLM côté navigateur (Anthropic, OpenAI, etc.)
   //    Pour Ollama : le proxy l'a déjà essayé server-side — si échec, on ne peut pas retry navigateur (timeout nginx)
+  if (partial && (!llmConfigService.isConfigured() || llmConfigService.load().provider === 'ollama')) {
+    throw new IncompleteRecipeError(INCOMPLETE_MESSAGE, partial)
+  }
   if (!llmConfigService.isConfigured()) {
     throw new Error('Aucune donnée structurée trouvée sur cette page. Configurez une IA dans les Paramètres pour parser les recettes sans schema.')
   }
@@ -344,11 +380,17 @@ Réponds UNIQUEMENT avec un objet JSON valide (sans markdown ni explication) de 
 {"name":"Nom de la recette","ingredients":["ingrédient 1","ingrédient 2"],"steps":["Etape 1...","Etape 2..."],"tags":["tag1"],"imageUrl":"","prepTime":"","cookTime":"","totalTime":"","recipeYield":""}
 Les durées au format "X min" ou "Xh" ou "XhXX". Si absent, laisse vide ou tableau vide.`
 
-  const raw = await llmChat(system, data.text)
-  const match = raw.match(/\{[\s\S]*\}/)
-  if (!match) throw new Error('Impossible d\'extraire la recette depuis la page.')
-  const parsed = JSON.parse(match[0]) as Partial<ExternalRecipe>
-  return {
+  let parsed: Partial<ExternalRecipe>
+  try {
+    const raw = await llmChat(system, data.text)
+    const match = raw.match(/\{[\s\S]*\}/)
+    if (!match) throw new Error('Impossible d\'extraire la recette depuis la page.')
+    parsed = JSON.parse(match[0]) as Partial<ExternalRecipe>
+  } catch (e) {
+    if (partial) throw new IncompleteRecipeError(INCOMPLETE_MESSAGE, partial)
+    throw e
+  }
+  const found: ExternalRecipe = {
     name: parsed.name ?? '',
     ingredients: parsed.ingredients ?? [],
     steps: parsed.steps ?? [],
@@ -360,6 +402,10 @@ Les durées au format "X min" ou "Xh" ou "XhXX". Si absent, laisse vide ou table
     totalTime: parsed.totalTime ?? '',
     recipeYield: parsed.recipeYield ?? '',
   }
+  if (!partial) return found
+  const merged = mergeImportedRecipe(partial, found)
+  if (!isCompleteImportedRecipe(merged)) throw new IncompleteRecipeError(INCOMPLETE_MESSAGE, merged)
+  return merged
 }
 
 // ─── UrlImportCard ────────────────────────────────────────────────────
@@ -394,15 +440,20 @@ function UrlImportCard() {
       recipe = await fetchAndParseRecipeUrl(url)
       if (!recipe.name) throw new Error('Impossible de détecter le nom de la recette.')
     } catch (e) {
-      // Page illisible pour Bonap : on tente le scraper de Mealie avant d'abandonner.
+      // Page illisible ou incomplète pour Bonap : on tente le scraper de Mealie avant d'abandonner.
       try {
         setStatus({ state: 'ok', slug: await importRecipeWithMealieUseCase.execute(url) })
         setImageWarning('Recette importée par Mealie.')
+        return
       } catch {
-        const message = e instanceof Error ? (e.message || 'Erreur inconnue lors de l\'import URL') : 'Erreur inconnue lors de l\'import URL'
-        setStatus({ state: 'error', message })
+        if (!(e instanceof IncompleteRecipeError)) {
+          const message = e instanceof Error ? (e.message || 'Erreur inconnue lors de l\'import URL') : 'Erreur inconnue lors de l\'import URL'
+          setStatus({ state: 'error', message })
+          return
+        }
+        // Mieux qu'un échec : nom, ingrédients et image, étapes à compléter à la main.
+        recipe = e.partial
       }
-      return
     }
 
     try {
@@ -445,6 +496,9 @@ function UrlImportCard() {
         }
       }
 
+      if (recipe.steps.length === 0) {
+        setImageWarning('Recette importée sans étapes : la page ne les donne pas, à compléter dans la fiche.')
+      }
       setStatus({ state: 'ok', slug: created.slug })
     } catch (e) {
       const message = e instanceof Error ? (e.message || 'Erreur inconnue lors de l\'import URL') : 'Erreur inconnue lors de l\'import URL'
