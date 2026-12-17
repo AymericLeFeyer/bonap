@@ -393,7 +393,8 @@ jobs:
             gh release create "${VERSION}" \
               --title "BFF v${{ needs.bff-bump.outputs.version }}" \
               --notes-file /tmp/release_notes.md \
-              --target main
+              --target main \
+              --latest=false
           fi
 
 # ─── Étape 7 (opt.) : Website ────────────────────────────────────────────────
